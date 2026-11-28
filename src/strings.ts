@@ -174,6 +174,8 @@ export const en = {
   say_live: "Back to the game",
   /** Read on a click, Enter or Space on the board while reviewing. {back} is the Back to live button's name. */
   say_reviewLocked: "Reviewing {at}: no move here. Press {back} to play",
+  /** say_reviewLocked once the game is over, when the live game takes no move either. */
+  say_reviewLockedOver: "Reviewing {at}: no move here",
 };
 
 export type Strings = typeof en;

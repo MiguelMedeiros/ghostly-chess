@@ -196,8 +196,9 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   // Made before the page listens to the game: it checks its cursor against each change first.
   const review = new Review(game);
   const premove = new Premove(game, () => prefs.get().premove);
-  // A click, Enter or Space on the reviewed board says why it takes no move, and how to get back to the game.
-  const board = new Board(review, t, prefs, premove, () => review.reviewing() && announcer.say(fill(t.say_reviewLocked, { at: reviewAt(review.ply()), back: t.backToLive })));
+  // A click, Enter or Space on the reviewed board says why it takes no move, and, while the game goes on, how to get
+  // back to it. A game that is over has no move live either.
+  const board = new Board(review, t, prefs, premove, () => review.reviewing() && announcer.say(fill(game.view().end ? t.say_reviewLockedOver : t.say_reviewLocked, { at: reviewAt(review.ply()), back: t.backToLive })));
   play.append(top, board.element, bottom);
 
   const panel = el("div", "panel");

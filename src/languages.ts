@@ -160,6 +160,7 @@ export const pt: Strings = {
   say_review: "Revendo {at}",
   say_live: "De volta ao jogo",
   say_reviewLocked: "Revendo {at}: nenhum lance aqui. Use “{back}” para jogar",
+  say_reviewLockedOver: "Revendo {at}: nenhum lance aqui",
 };
 
 export const es: Strings = {
@@ -318,6 +319,7 @@ export const es: Strings = {
   say_review: "Revisando {at}",
   say_live: "De vuelta a la partida",
   say_reviewLocked: "Revisando {at}: aquí no se juega. Usa “{back}” para jugar",
+  say_reviewLockedOver: "Revisando {at}: aquí no se juega",
 };
 
 export const fr: Strings = {
@@ -476,6 +478,7 @@ export const fr: Strings = {
   say_review: "En revue : {at}",
   say_live: "De retour dans la partie",
   say_reviewLocked: "En revue : {at}, aucun coup ici. Utilisez « {back} » pour jouer",
+  say_reviewLockedOver: "En revue : {at}, aucun coup ici",
 };
 
 export const it: Strings = {
@@ -634,6 +637,7 @@ export const it: Strings = {
   say_review: "In revisione: {at}",
   say_live: "Di nuovo in partita",
   say_reviewLocked: "In revisione: {at}, nessuna mossa qui. Usa “{back}” per giocare",
+  say_reviewLockedOver: "In revisione: {at}, nessuna mossa qui",
 };
 
 export const ja: Strings = {
@@ -792,6 +796,7 @@ export const ja: Strings = {
   say_review: "振り返り中：{at}",
   say_live: "対局に戻りました",
   say_reviewLocked: "振り返り中（{at}）は指せません。「{back}」で対局に戻ります",
+  say_reviewLockedOver: "振り返り中（{at}）は指せません",
 };
 
 export const zh: Strings = {
@@ -950,6 +955,7 @@ export const zh: Strings = {
   say_review: "正在回顾：{at}",
   say_live: "已回到对局",
   say_reviewLocked: "正在回顾{at}，这里不能走棋。用“{back}”回到对局",
+  say_reviewLockedOver: "正在回顾{at}，这里不能走棋",
 };
 
 export const ar: Strings = {
@@ -1108,4 +1114,5 @@ export const ar: Strings = {
   say_review: "مراجعة: {at}",
   say_live: "عدت إلى اللعبة",
   say_reviewLocked: "مراجعة: {at}، لا نقلات هنا. استخدم «{back}» للعب",
+  say_reviewLockedOver: "مراجعة: {at}، لا نقلات هنا",
 };
