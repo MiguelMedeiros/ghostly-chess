@@ -447,7 +447,8 @@ describe("the page", () => {
     const r2 = mount(fool);
     await play({ white: fool }, "f2f3", "e7e5", "g2g4");
     await play({ white: fool }, "d8h4");
-    expect(r2.querySelector("[aria-live]")!.textContent).toBe("Black wins: checkmate");
+    // The mating move is heard, then the end: one no longer replaces the other.
+    expect([...r2.querySelectorAll("[aria-live] p")].map((p) => p.textContent)).toEqual(["Black: queen to h4, checkmate", "Black wins: checkmate"]);
   });
 
   it("lists the moves, numbered in pairs", async () => {

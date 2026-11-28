@@ -412,8 +412,12 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     standing.hidden = !line;
     standingWords.textContent = line?.text ?? "";
     details.hidden = !line?.details;
-    announce(view);
-    announceReview(record, at);
+    // One render's news is heard together: a review that ends ("Back to the game") first, then the game's (a new game's
+    // colour, a move, its end, the contact's draw offer).
+    announcer.batch(() => {
+      announceReview(record, at);
+      announce(view);
+    });
     // Sounds: a change of the live game; else a step forward of the review (no end sound for that).
     const live = soundOf(seen, view);
     if (live) sounds.play(live);
