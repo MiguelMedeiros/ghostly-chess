@@ -197,8 +197,10 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   const review = new Review(game);
   const premove = new Premove(game, () => prefs.get().premove);
   // A click, Enter or Space on the reviewed board says why it takes no move, and, while the game goes on, how to get
-  // back to it. A game that is over has no move live either.
-  const board = new Board(review, t, prefs, premove, () => review.reviewing() && announcer.say(fill(game.view().end ? t.say_reviewLockedOver : t.say_reviewLocked, { at: reviewAt(review.ply()), back: t.backToLive })));
+  // back to it. A game that is over has no move live either, nor one still shown under a new game's setup or invitation
+  // (those drop its end).
+  const goesOn = (v: View) => v.phase === "playing" || (v.phase === "alone" && !v.end);
+  const board = new Board(review, t, prefs, premove, () => review.reviewing() && announcer.say(fill(goesOn(game.view()) ? t.say_reviewLocked : t.say_reviewLockedOver, { at: reviewAt(review.ply()), back: t.backToLive })));
   play.append(top, board.element, bottom);
 
   const panel = el("div", "panel");

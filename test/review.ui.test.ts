@@ -116,6 +116,18 @@ describe("the board while reviewing", () => {
     expect(live(root)).toBe("Reviewing move 3 of 4: no move here");
   });
 
+  it("does not send to the live game while a new game is being set up over the finished one", async () => {
+    const { white, black } = await startChat();
+    const root = mount(white);
+    await play({ white, black }, "f2f3", "e7e5", "g2g4", "d8h4");
+    await white.game.newGame();
+    await settle(white, black);
+    nav(root, "prev").click();
+    await tick();
+    sq(root, "e2").click();
+    expect(live(root)).toBe("Reviewing move 3 of 4: no move here");
+  });
+
   it("says nothing on Enter when it is simply the contact's turn (no review)", async () => {
     const { white, black } = await startChat();
     const root = mount(white);
