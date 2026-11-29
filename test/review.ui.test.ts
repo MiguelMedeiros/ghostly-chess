@@ -108,6 +108,36 @@ describe("the board while reviewing", () => {
     expect(g1.getAttribute("aria-label")).toBe("g1, white knight");
   });
 
+  it("does not send to the live game once the game is over: there is no move there either", async () => {
+    const root = await alone("f2f3", "e7e5", "g2g4", "d8h4");
+    nav(root, "prev").click();
+    await tick();
+    sq(root, "e2").click();
+    expect(live(root)).toBe("Reviewing move 3 of 4: no move here");
+  });
+
+  it("does not send to the live game while a new game is being set up over the finished one", async () => {
+    const { white, black } = await startChat();
+    const root = mount(white);
+    await play({ white, black }, "f2f3", "e7e5", "g2g4", "d8h4");
+    await white.game.newGame();
+    await settle(white, black);
+    nav(root, "prev").click();
+    await tick();
+    sq(root, "e2").click();
+    expect(live(root)).toBe("Reviewing move 3 of 4: no move here");
+  });
+
+  it("still sends to the live game while a game with the contact goes on", async () => {
+    const { white, black } = await startChat();
+    const root = mount(white);
+    await play({ white, black }, "e2e4", "e7e5", "g1f3", "b8c6");
+    nav(root, "prev").click();
+    await tick();
+    sq(root, "e2").click();
+    expect(live(root)).toBe("Reviewing move 3 of 4: no move here. Press Back to live to play");
+  });
+
   it("says nothing on Enter when it is simply the contact's turn (no review)", async () => {
     const { white, black } = await startChat();
     const root = mount(white);
