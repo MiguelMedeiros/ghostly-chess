@@ -230,6 +230,11 @@ export interface ControllerOptions {
   now?: () => number;
   /** How often our hello goes again while the contact's is awaited with the contact open; 0 never. */
   helloRetryMs?: number;
+  /**
+   * How long after a refused move, claim or sync (the contact still open) our state goes again by itself; 0 never. The
+   * page's tick() does it sooner in a timed game, but it runs only while a timed game goes on.
+   */
+  retryMs?: number;
   /** A monotonic clock in ms (performance.now): what the clocks time by within a run. `now` is the wall clock. */
   mono?: () => number;
   /** The features this side names (tests make a Chess 2.0.0 with none). */
@@ -241,6 +246,7 @@ const RESYNC_GAP_MS = 1000;
 /** At most one hello in answer a second, so a flood of hellos is not echoed. */
 const HELLO_ANSWER_GAP_MS = 1000;
 const HELLO_RETRY_MS = 3000;
+const RETRY_MS = 2000;
 /** How long after our move first went out an accept of the offer it cleared (dl) may still have crossed it. */
 const LAPSE_MS = 5000;
 
@@ -410,7 +416,9 @@ export class ChessController {
   private lastResync = -Infinity;
   private lastHelloAnswer = -Infinity;
   private readonly helloRetryMs: number;
+  private readonly retryMs: number;
   private helloTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** An answer held back by the one-a-second limit: it goes when the second is up (one, however many came). */
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<() => void>();
@@ -487,6 +495,7 @@ export class ChessController {
     this.own = options.features ?? OWN_FEATURES;
     this.negotiator = new Negotiator(this.own);
     this.helloRetryMs = options.helloRetryMs ?? HELLO_RETRY_MS;
+    this.retryMs = options.retryMs ?? RETRY_MS;
     this.queue = new Promise<void>((resolve) => (this.loaded = resolve));
     // Listening from the first moment: the broker hands over an event once, as it comes, and one that came while the
     // app was still loading (the contact opening Chess, their first seek) would be lost, leaving this side waiting.
@@ -531,6 +540,8 @@ export class ChessController {
   stop(): void {
     for (const off of this.unsubscribe.splice(0)) off();
     this.clearHelloTimers();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
   }
 
   /** Waits for every message received so far to be handled (for tests and for the UI after an action). */
@@ -1135,6 +1146,8 @@ export class ChessController {
     this.heard = this.mono();
     if (!peer.open) {
       this.retry = false; // the contact's next open brings our state anyway
+      clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
       this.invitation = null; // it comes again with the contact's next open
       this.peerAsk = null; // so does a takeback ask
       this.negotiator.close();
@@ -2072,9 +2085,29 @@ export class ChessController {
       // The peer closed or the chat dropped: the sync on its next open carries this. A lost ack says nothing. Refused
       // with the contact still open (a held session), our state goes again from tick().
       if (message.k !== "ack" && !this.quiet) this.notice("send-failed");
-      if (this.peerOpen && ["move", "flag", "dispute", "sync"].includes(message.k)) this.retry = true;
+      if (this.peerOpen && ["move", "flag", "dispute", "sync"].includes(message.k)) {
+        this.retry = true;
+        this.scheduleRetry();
+      }
       return false;
     }
+  }
+
+  /**
+   * Our state goes again a moment after a refused frame, also when no tick() runs: an untimed game, or a move that
+   * ended the game. Without it the contact, still open, would wait for that move until one of us opened Chess again.
+   */
+  private scheduleRetry(): void {
+    if (this.retryTimer || this.retryMs <= 0) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      void this.enqueue(async () => {
+        if (!this.retry || !this.peerOpen) return;
+        this.retry = false;
+        if (!(await this.resync(true))) this.retry = true;
+        if (this.retry) this.scheduleRetry();
+      });
+    }, this.retryMs);
   }
 
   private async saveGame(): Promise<void> {
