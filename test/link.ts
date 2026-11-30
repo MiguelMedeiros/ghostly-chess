@@ -193,7 +193,7 @@ export class Link {
     if (old) this.sides.splice(this.sides.indexOf(old), 1);
     broker.launch();
     const side = { name: broker.name, broker, notices: [] as Notice[], mono: 1_000_000 + Math.floor(this.clock.now / 7), rate: 1 } as Side;
-    side.game = new ChessController(broker, { now: () => WALL0 + this.clock.now, mono: () => side.mono, helloRetryMs: 0, ...options });
+    side.game = new ChessController(broker, { now: () => WALL0 + this.clock.now, mono: () => side.mono, helloRetryMs: 0, retryMs: 0, ...options });
     side.game.onNotice((n) => side.notices.push(n));
     this.sides.push(side);
     await side.game.start();

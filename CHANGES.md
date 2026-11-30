@@ -6,6 +6,9 @@ What each published version of Chess changed, newest first. A version is publish
 
 ## Unreleased
 
+- A move the chat could not send while your contact still had Chess open goes again by itself a moment later. Before,
+  it went again only in a timed game still going on: in an untimed game, or with a move that ended the game (a mate),
+  your contact waited for it until one of you opened Chess again.
 - What happens at once is heard together: a screen reader's line no longer replaces the news said just before it. A
   rematch the contact accepts while you review the old game says "Back to the game" and then your colour and whose
   move it is; before, only "Back to the game" was left. A game that opens with the contact's draw offer (or takeback
