@@ -4,7 +4,11 @@
  */
 import { MINI_APP_LIMITS, type MiniAppApi, type MiniAppContext, type MiniAppJson, type MiniAppPeerEvent } from "../src/vendor/miniApp.ts";
 
-const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+const utf8 = (text: string) => new TextEncoder().encode(text).length;
+const bytes = (value: unknown) => utf8(JSON.stringify(value));
+/** What one stored key takes of the scope, as the client counts it: the row, the key's bytes several times over, the value. */
+const rowBytes = (key: string, text: string) =>
+  MINI_APP_LIMITS.storageRowBytes + MINI_APP_LIMITS.storageKeyTimes * utf8(key) + utf8(text);
 
 /**
  * Strict JSON, as the 1.2 client's broker first took it (no `undefined` member, no Date, no Map, finite numbers): what
@@ -57,11 +61,11 @@ export class MockBroker implements MiniAppApi {
       return text === undefined ? undefined : (JSON.parse(text) as MiniAppJson);
     },
     set: async (key: string, value: MiniAppJson): Promise<void> => {
-      if (new TextEncoder().encode(key).length > MINI_APP_LIMITS.storageKeyBytes) throw new Error("key too long");
+      if (utf8(key) > MINI_APP_LIMITS.storageKeyBytes) throw new Error("key too long");
       if (!strictJson(value)) throw new Error("bad-request");
       const text = JSON.stringify(value);
       if (bytes(value) > MINI_APP_LIMITS.storageValueBytes) throw new Error("value too big");
-      const total = [...this.stored].reduce((n, [k, v]) => (k === key ? n : n + k.length + v.length), key.length + text.length);
+      const total = [...this.stored].reduce((n, [k, v]) => (k === key ? n : n + rowBytes(k, v)), rowBytes(key, text));
       if (total > MINI_APP_LIMITS.storageScopeBytes) throw new Error("storage full");
       this.stored.set(key, text);
     },
