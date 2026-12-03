@@ -253,3 +253,45 @@ test.describe("the narrow layout while reviewing", () => {
     }
   }
 });
+
+// Beside the board the panel is no taller than the board and its strips. In a short window (a phone on its side) the
+// contact's draw offer adds a card, the tools wrap under the review bar and, in French, Spanish, Portuguese and Italian,
+// Resign wraps under Offer draw: only the move list may give way, so no control is drawn under another line.
+test.describe("the wide layout in a short window", () => {
+  /** Each panel button that is not reachable: scrolled into view, the point at its centre is another element. */
+  const covered = (frame: Frame) =>
+    frame.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".panel button")]
+        .filter((b) => b.getBoundingClientRect().width > 0)
+        .flatMap((b) => {
+          b.scrollIntoView({ block: "nearest" });
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit && (hit === b || b.contains(hit)) ? [] : [`${b.className} under ${hit ? (hit as HTMLElement).className : "nothing"}`];
+        }),
+    );
+  const inView = (frame: Frame) =>
+    frame.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".panel button")]
+        .filter((b) => b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().bottom > window.innerHeight)
+        .map((b) => b.className),
+    );
+
+  for (const locale of ["en", "fr", "es"]) {
+    test(`${locale}: with the contact's draw offer standing, no control is under another, and at 640x360 all of them show`, async ({ browser }) => {
+      const { white, black, sides } = await chatPair(browser, "top", { viewport: { width: 740, height: 360 } }, undefined, locale);
+      await white.frame.locator('[data-square="e2"]').click();
+      await white.frame.locator('[data-square="e4"]').click();
+      await expect(black.frame.locator('[data-square="e4"]')).toHaveText(/♟/);
+      await white.frame.locator(".draw-btn").click();
+      await expect(black.frame.locator(".offer-card")).toBeVisible();
+      for (const [width, height] of [[740, 360], [640, 360], [568, 320]] as const) {
+        await black.page.setViewportSize({ width, height });
+        await expect(black.frame.locator(".app")).toHaveAttribute("data-layout", "wide");
+        expect(await covered(black.frame), `${width}x${height}`).toEqual([]);
+        if (height >= 360) expect(await inView(black.frame), `${width}x${height}`).toEqual([]);
+      }
+      for (const side of sides) await side.context.close();
+    });
+  }
+});
