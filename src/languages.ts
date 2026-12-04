@@ -161,6 +161,8 @@ export const pt: Strings = {
   say_live: "De volta ao jogo",
   say_reviewLocked: "Revendo {at}: nenhum lance aqui. Use “{back}” para jogar",
   say_reviewLockedOver: "Revendo {at}: nenhum lance aqui",
+  startFailed: "O Xadrez não abriu",
+  startFailedHint: "Feche o Xadrez e abra de novo.",
 };
 
 export const es: Strings = {
@@ -320,6 +322,8 @@ export const es: Strings = {
   say_live: "De vuelta a la partida",
   say_reviewLocked: "Revisando {at}: aquí no se juega. Usa “{back}” para jugar",
   say_reviewLockedOver: "Revisando {at}: aquí no se juega",
+  startFailed: "Ajedrez no se pudo abrir",
+  startFailedHint: "Cierra Ajedrez y vuelve a abrirlo.",
 };
 
 export const fr: Strings = {
@@ -479,6 +483,8 @@ export const fr: Strings = {
   say_live: "De retour dans la partie",
   say_reviewLocked: "En revue : {at}, aucun coup ici. Utilisez « {back} » pour jouer",
   say_reviewLockedOver: "En revue : {at}, aucun coup ici",
+  startFailed: "Échecs n'a pas pu s'ouvrir",
+  startFailedHint: "Fermez Échecs et rouvrez-le.",
 };
 
 export const it: Strings = {
@@ -638,6 +644,8 @@ export const it: Strings = {
   say_live: "Di nuovo in partita",
   say_reviewLocked: "In revisione: {at}, nessuna mossa qui. Usa “{back}” per giocare",
   say_reviewLockedOver: "In revisione: {at}, nessuna mossa qui",
+  startFailed: "Impossibile aprire Scacchi",
+  startFailedHint: "Chiudi Scacchi e riaprilo.",
 };
 
 export const ja: Strings = {
@@ -797,6 +805,8 @@ export const ja: Strings = {
   say_live: "対局に戻りました",
   say_reviewLocked: "振り返り中（{at}）は指せません。「{back}」で対局に戻ります",
   say_reviewLockedOver: "振り返り中（{at}）は指せません",
+  startFailed: "チェスを開けませんでした",
+  startFailedHint: "チェスを閉じて、もう一度開いてください。",
 };
 
 export const zh: Strings = {
@@ -956,6 +966,8 @@ export const zh: Strings = {
   say_live: "已回到对局",
   say_reviewLocked: "正在回顾{at}，这里不能走棋。用“{back}”回到对局",
   say_reviewLockedOver: "正在回顾{at}，这里不能走棋",
+  startFailed: "国际象棋无法打开",
+  startFailedHint: "请关闭国际象棋，然后重新打开。",
 };
 
 export const ar: Strings = {
@@ -1115,4 +1127,6 @@ export const ar: Strings = {
   say_live: "عدت إلى اللعبة",
   say_reviewLocked: "مراجعة: {at}، لا نقلات هنا. استخدم «{back}» للعب",
   say_reviewLockedOver: "مراجعة: {at}، لا نقلات هنا",
+  startFailed: "تعذّر فتح الشطرنج",
+  startFailedHint: "أغلق الشطرنج ثم افتحه من جديد.",
 };
