@@ -4,7 +4,6 @@
 // words in the page's language and the next step, not the code alone or a blank page.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fr } from "../src/languages.ts";
-import { en } from "../src/strings.ts";
 import type { MiniAppApi } from "../src/vendor/miniApp.ts";
 
 afterEach(() => {
@@ -12,6 +11,7 @@ afterEach(() => {
   document.documentElement.removeAttribute("lang");
   document.body.replaceChildren();
   vi.resetModules();
+  vi.restoreAllMocks();
 });
 
 const refused = async (): Promise<never> => Promise.reject(new Error("failed"));
@@ -42,11 +42,34 @@ describe("a start the client refuses", () => {
     expect(root.querySelector(".board")).toBeNull();
     expect(root.querySelector(".start-failed")!.textContent).not.toContain("failed");
     expect(root.querySelector("details code")!.textContent).toBe("failed");
+    // A screen reader announces it, as every error in Chess (src/announce.ts).
+    expect(root.querySelector(".start-failed[role=alert]")).not.toBeNull();
+  });
+
+  it("leaves nothing of the half-started board behind", async () => {
+    const off = vi.fn();
+    const on = vi.fn(() => off);
+    const listen = vi.spyOn(document, "addEventListener");
+    const unlisten = vi.spyOn(document, "removeEventListener");
+    await open({ chat: { send: refused, on } });
+    expect(on).toHaveBeenCalled();
+    expect(off).toHaveBeenCalledTimes(on.mock.calls.length);
+    const keydowns = (spy: typeof listen) => spy.mock.calls.filter(([type]) => type === "keydown").length;
+    expect(keydowns(listen)).toBeGreaterThan(0);
+    expect(keydowns(unlisten)).toBe(keydowns(listen));
   });
 
   it("says so when the client's context itself is refused, in the browser's language", async () => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue("fr-FR");
     const root = await open({ context: refused });
-    expect(root.textContent).toContain(en.startFailed);
-    expect(root.textContent).toContain(en.startFailedHint);
+    expect(document.documentElement.lang).toBe("fr");
+    expect(root.textContent).toContain(fr.startFailed);
+    expect(root.textContent).toContain(fr.startFailedHint);
+  });
+
+  it("shows the client's code as text", async () => {
+    const root = await open({ context: async () => Promise.reject(new Error("<b>x</b>")) });
+    expect(root.querySelector("b")).toBeNull();
+    expect(root.querySelector("details code")!.textContent).toBe("<b>x</b>");
   });
 });

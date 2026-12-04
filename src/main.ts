@@ -32,6 +32,7 @@ async function main(): Promise<void> {
   // Made before anything is awaited: it listens to the chat from the start (see ChessController's constructor).
   const game = new ChessController(api);
   let strings = speak(navigator.language);
+  let unmount: (() => void) | undefined;
   try {
     const context = await api.context();
     const dark = context.theme ? context.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -40,9 +41,12 @@ async function main(): Promise<void> {
     // The settings of this chat (the board's colours, its orientation...), read before the board is drawn.
     const prefs = new PrefsStore(api);
     await prefs.load();
-    mountChess(root, game, strings, prefs);
+    unmount = mountChess(root, game, strings, prefs);
     await game.start();
   } catch (error) {
+    // Nothing half-started stays behind: the board's listeners and the controller's chat subscriptions go.
+    unmount?.();
+    game.stop();
     // A refused call rejects with a bare code (WISP 1200, "failed"...): Chess says it in its own words, the code
     // behind the ⓘ.
     const code = document.createElement("code");
@@ -55,6 +59,7 @@ async function main(): Promise<void> {
     title.textContent = strings.startFailed;
     const text = document.createElement("p");
     text.className = "start-failed";
+    text.setAttribute("role", "alert");
     text.append(title, document.createElement("br"), strings.startFailedHint);
     root.replaceChildren(text, details);
   }
