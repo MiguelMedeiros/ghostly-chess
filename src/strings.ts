@@ -176,6 +176,9 @@ export const en = {
   say_reviewLocked: "Reviewing {at}: no move here. Press {back} to play",
   /** say_reviewLocked once the game is over, when the live game takes no move either. */
   say_reviewLockedOver: "Reviewing {at}: no move here",
+  /** The page when the client refuses Chess's start (its context or the saved game), with the next step under it. */
+  startFailed: "Chess could not open",
+  startFailedHint: "Close Chess and open it again.",
 };
 
 export type Strings = typeof en;
