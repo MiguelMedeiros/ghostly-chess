@@ -165,12 +165,26 @@ export function clkText(ms: number): string {
   return `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
 }
 
+/** One seconds formatter per language: making one costs ~50 µs, and the move list asks for every ply's time on each render. */
+const secondsFormats = new Map<string, Intl.NumberFormat | null>();
+
+function secondsFormat(locale: string | undefined): Intl.NumberFormat | null {
+  const key = locale ?? "";
+  let format = secondsFormats.get(key);
+  if (format === undefined) {
+    try {
+      format = new Intl.NumberFormat(locale, { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    } catch {
+      format = null;
+    }
+    secondsFormats.set(key, format);
+  }
+  return format;
+}
+
 /** The time a move took, in the page's language: "3.2s", "1:05". */
 export function formatSpent(ms: number, locale?: string): string {
   if (ms >= 60_000) return clkText(ms).replace(/^0:0?/, "");
-  try {
-    return new Intl.NumberFormat(locale, { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(Math.floor(ms / 100) / 10);
-  } catch {
-    return `${(Math.floor(ms / 100) / 10).toFixed(1)}s`;
-  }
+  const seconds = Math.floor(ms / 100) / 10;
+  return secondsFormat(locale)?.format(seconds) ?? `${seconds.toFixed(1)}s`;
 }
