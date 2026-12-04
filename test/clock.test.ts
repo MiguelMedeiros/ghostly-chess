@@ -165,6 +165,27 @@ describe("the times shown", () => {
     expect(formatSpent(3240, "pt")).toMatch(/^3,2\s?s$/);
   });
 
+  it("makes one seconds formatter per language, not one per move (the move list formats every ply on each render)", () => {
+    const Real = Intl.NumberFormat;
+    let made = 0;
+    Intl.NumberFormat = class extends Real {
+      constructor(...args: ConstructorParameters<typeof Real>) {
+        super(...args);
+        made++;
+      }
+    } as typeof Intl.NumberFormat;
+    try {
+      for (let ply = 0; ply < 300; ply++) {
+        expect(formatSpent(ply * 100, "fr")).toMatch(/^\d+,\d\s?s$/);
+        expect(formatSpent(ply * 100, "ja")).toMatch(/^\d+\.\d/);
+      }
+      expect(formatSpent(1500, "no-such-language-tag-!")).toBe("1.5s");
+    } finally {
+      Intl.NumberFormat = Real;
+    }
+    expect(made).toBeLessThanOrEqual(2);
+  });
+
   it("warns at 20 s, or 10 s in bullet", () => {
     expect(lowTimeMs([60, 0])).toBe(10_000);
     expect(lowTimeMs([180, 2])).toBe(20_000);
