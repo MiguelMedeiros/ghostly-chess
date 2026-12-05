@@ -47,12 +47,18 @@ async function main(): Promise<void> {
     // Nothing half-started stays behind: the board's listeners and the controller's chat subscriptions go.
     unmount?.();
     game.stop();
+    // A refused context() gave no theme: the browser's, as the board would have had.
+    if (!document.documentElement.dataset.theme) {
+      document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
     // A refused call rejects with a bare code (WISP 1200, "failed"...): Chess says it in its own words, the code
     // behind the ⓘ.
     const code = document.createElement("code");
     code.textContent = String(error instanceof Error ? error.message : error);
     const summary = document.createElement("summary");
     summary.textContent = "ⓘ";
+    summary.title = strings.startFailedDetails;
+    summary.setAttribute("aria-label", strings.startFailedDetails);
     const details = document.createElement("details");
     details.append(summary, code);
     const title = document.createElement("strong");

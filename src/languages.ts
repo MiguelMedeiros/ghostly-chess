@@ -163,6 +163,7 @@ export const pt: Strings = {
   say_reviewLockedOver: "Revendo {at}: nenhum lance aqui",
   startFailed: "O Xadrez não abriu",
   startFailedHint: "Feche o Xadrez e abra de novo.",
+  startFailedDetails: "Detalhes",
 };
 
 export const es: Strings = {
@@ -324,6 +325,7 @@ export const es: Strings = {
   say_reviewLockedOver: "Revisando {at}: aquí no se juega",
   startFailed: "Ajedrez no se pudo abrir",
   startFailedHint: "Cierra Ajedrez y vuelve a abrirlo.",
+  startFailedDetails: "Detalles",
 };
 
 export const fr: Strings = {
@@ -485,6 +487,7 @@ export const fr: Strings = {
   say_reviewLockedOver: "En revue : {at}, aucun coup ici",
   startFailed: "Échecs n'a pas pu s'ouvrir",
   startFailedHint: "Fermez Échecs et rouvrez-le.",
+  startFailedDetails: "Détails",
 };
 
 export const it: Strings = {
@@ -646,6 +649,7 @@ export const it: Strings = {
   say_reviewLockedOver: "In revisione: {at}, nessuna mossa qui",
   startFailed: "Impossibile aprire Scacchi",
   startFailedHint: "Chiudi Scacchi e riaprilo.",
+  startFailedDetails: "Dettagli",
 };
 
 export const ja: Strings = {
@@ -807,6 +811,7 @@ export const ja: Strings = {
   say_reviewLockedOver: "振り返り中（{at}）は指せません",
   startFailed: "チェスを開けませんでした",
   startFailedHint: "チェスを閉じて、もう一度開いてください。",
+  startFailedDetails: "詳細",
 };
 
 export const zh: Strings = {
@@ -968,6 +973,7 @@ export const zh: Strings = {
   say_reviewLockedOver: "正在回顾{at}，这里不能走棋",
   startFailed: "国际象棋无法打开",
   startFailedHint: "请关闭国际象棋，然后重新打开。",
+  startFailedDetails: "详细信息",
 };
 
 export const ar: Strings = {
@@ -1129,4 +1135,5 @@ export const ar: Strings = {
   say_reviewLockedOver: "مراجعة: {at}، لا نقلات هنا",
   startFailed: "تعذّر فتح الشطرنج",
   startFailedHint: "أغلق الشطرنج ثم افتحه من جديد.",
+  startFailedDetails: "التفاصيل",
 };

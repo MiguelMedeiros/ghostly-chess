@@ -8,7 +8,8 @@ What each published version of Chess changed, newest first. A version is publish
 
 - When Ghostly cannot give Chess its saved game or the chat's details at start, the page says "Chess could not open"
   and "Close Chess and open it again.", in all 8 languages, with the client's code behind the ⓘ. Before, the board
-  gave way to one English word, "failed", or the page stayed blank.
+  gave way to one English word, "failed", or the page stayed blank. The ⓘ is named "Details" for a screen reader,
+  and the page follows the device's dark mode when Ghostly could not say which theme to use (it was always light).
 - A long timed game stays as quick as a short one. Each move and each review step used to take longer as the game
   went on, since the move list worked out every move's time from scratch: at move 150 a step took three times as long
   as at the start (13 ms instead of 4 ms on a computer, several times that on a phone).

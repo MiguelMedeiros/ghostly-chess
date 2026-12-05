@@ -179,6 +179,8 @@ export const en = {
   /** The page when the client refuses Chess's start (its context or the saved game), with the next step under it. */
   startFailed: "Chess could not open",
   startFailedHint: "Close Chess and open it again.",
+  /** The name of that page's ⓘ, which holds the client's code. */
+  startFailedDetails: "Details",
 };
 
 export type Strings = typeof en;
