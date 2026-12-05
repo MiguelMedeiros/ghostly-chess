@@ -9,6 +9,7 @@ import type { MiniAppApi } from "../src/vendor/miniApp.ts";
 afterEach(() => {
   delete (window as { ghostly?: MiniAppApi }).ghostly;
   document.documentElement.removeAttribute("lang");
+  document.documentElement.removeAttribute("data-theme");
   document.body.replaceChildren();
   vi.resetModules();
   vi.restoreAllMocks();
@@ -65,6 +66,19 @@ describe("a start the client refuses", () => {
     expect(document.documentElement.lang).toBe("fr");
     expect(root.textContent).toContain(fr.startFailed);
     expect(root.textContent).toContain(fr.startFailedHint);
+  });
+
+  it("keeps the browser's dark theme when the client's context itself is refused", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) => ({ matches: query === "(prefers-color-scheme: dark)", media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    await open({ context: refused });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("names the ⓘ in the page's language", async () => {
+    const root = await open({});
+    expect(root.querySelector("details summary")!.getAttribute("aria-label")).toBe(fr.startFailedDetails);
   });
 
   it("shows the client's code as text", async () => {
