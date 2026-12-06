@@ -6,6 +6,9 @@ What each published version of Chess changed, newest first. A version is publish
 
 ## Unreleased
 
+- Keyboard focus stays in Chess when the game-over card goes away. Before, Rematch, New game, or your contact's
+  rematch taking the card's place sent focus back to the top of the page, so a keyboard or screen reader user had to
+  find the board again. Now it goes to the invitation's Accept, the new-game panel, or the board.
 - When Ghostly cannot give Chess its saved game or the chat's details at start, the page says "Chess could not open"
   and "Close Chess and open it again.", in all 8 languages, with the client's code behind the ⓘ. Before, the board
   gave way to one English word, "failed", or the page stayed blank. The ⓘ is named "Details" for a screen reader,
