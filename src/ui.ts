@@ -401,15 +401,16 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     // The contact's invitation takes the board's card place from the game-over card.
     const end = view.invitation ? undefined : view.end;
     const rematch = view.canRematch ? { reason: featureHint(view, "rematch", t) } : undefined;
+    const cardHadFocus = gameOver.element.contains(document.activeElement) || cards.setup.contains(document.activeElement) || cards.invitation.contains(document.activeElement);
     gameOver.render(end ? view : { ...view, end: undefined }, end ? `${view.plies}|${end.why}|${end.result}|${record.fens[1] ?? ""}` : "", boardHadFocus, rematch);
-    const cardHadFocus = cards.setup.contains(document.activeElement) || cards.invitation.contains(document.activeElement);
     cards.render(view);
-    // A card that hid under focus (Invite, Accept, Decline, or the contact's invitation replacing the panel) would drop
-    // it to the page: it goes to the invitation's first working button, else to the board.
+    // A card that hid under focus (Invite, Accept, Decline, the game-over card's Rematch or New game, or the contact's
+    // invitation taking a card's place) would drop it to the page: it goes to the invitation's first working button,
+    // else the new-game panel's, else to the board.
     const focused = document.activeElement;
     if (cardHadFocus && (!(focused instanceof HTMLElement) || focused === document.body || focused.closest("[hidden]") || (focused as HTMLButtonElement).disabled)) {
-      const next = cards.invitation.hidden ? null : cards.invitation.querySelector<HTMLButtonElement>("button:not([disabled])");
-      (next ?? board.element.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
+      const first = (card: HTMLElement) => (card.hidden ? null : card.querySelector<HTMLButtonElement>("button:not([disabled])"));
+      (first(cards.invitation) ?? first(cards.setup) ?? board.element.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
     }
     const line = standingText(view, t);
     standing.hidden = !line;
