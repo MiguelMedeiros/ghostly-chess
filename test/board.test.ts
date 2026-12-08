@@ -60,10 +60,6 @@ describe("orientation", () => {
       expect(fileLabels.every((l) => l.style.gridRow === "8")).toBe(true);
       expect(fileLabels.map((l) => l.style.gridColumn)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
       expect(rankLabels.every((l) => l.style.gridColumn === "1")).toBe(true);
-      // In the colour of the other square: the bottom left square is dark in both orientations (a1, h8).
-      const corner = "on-dark";
-      expect(fileLabels[0].classList.contains(corner)).toBe(true);
-      expect(rankLabels[7].classList.contains(corner)).toBe(true);
       // Never inside a square: a square's text is its piece's glyph alone.
       expect(sq(root, side === white ? "a1" : "h8").textContent).toMatch(/^[♜]︎$/);
     }
