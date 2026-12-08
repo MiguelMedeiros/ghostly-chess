@@ -89,3 +89,38 @@ describe("text contrast (WCAG AA, 4.5:1)", () => {
     expect(contrast(declared(':root[data-theme="dark"] .strip .clock.low.running', "color"), dark.danger!)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+/** A rule's declaration, or undefined when the rule or the declaration is not there. */
+function maybe(selector: string, property: string): string | undefined {
+  try {
+    return declared(selector, property);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a coordinate's text takes: its own rule's colour, else its parity class's (text in the other square's colour). */
+const coordText = (parity: "on-light" | "on-dark") => maybe(".coord", "color") ?? declared(`.coord.${parity}`, "color");
+
+// The board's coordinates are bold text of 10 px and up, on the bottom rank and the left file. What is behind one is its
+// own chip when it has one (opaque, so a premove's blue or a check's red under it changes nothing), else the square under
+// it, plain or in the last move's or the picked piece's yellow.
+describe("the board's coordinates (WCAG AA, 4.5:1)", () => {
+  const chip = maybe(".coord", "background-color");
+  for (const name of ["green", "brown", "blue"]) {
+    const board = variables(`.board-wrap[data-theme="${name}"]`);
+    const squares: [string, "on-light" | "on-dark", string][] = [
+      ["a light square", "on-light", "--light"],
+      ["a dark square", "on-dark", "--dark"],
+      ["a light square of the last move", "on-light", "--hi-light"],
+      ["a dark square of the last move", "on-dark", "--hi-dark"],
+    ];
+    for (const [where, parity, square] of squares) {
+      it(`on ${where}, ${name} board`, () => {
+        const text = resolve(board, coordText(parity).replace(/^var\((--[\w-]+)\)$/, "$1"));
+        const behind = resolve(board, (chip ?? square).replace(/^var\((--[\w-]+)\)$/, "$1"));
+        expect(contrast(text, behind)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});

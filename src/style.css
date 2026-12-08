@@ -24,25 +24,31 @@
   --line: #3a3c40;
 }
 
-/* Board themes: square colours, and the yellow of the last move and the picked piece on each. */
+/* Board themes: square colours, the yellow of the last move and the picked piece on each, and the coordinates' chip. */
 .board-wrap,
 .board-wrap[data-theme="green"] {
   --light: #eeeed2;
   --dark: #769656;
   --hi-light: #f6f669;
   --hi-dark: #baca2b;
+  --coord-fg: #eeeed2;
+  --coord-bg: #4a6234;
 }
 .board-wrap[data-theme="brown"] {
   --light: #f0d9b5;
   --dark: #b58863;
   --hi-light: #f7ec74;
   --hi-dark: #dac34b;
+  --coord-fg: #f0d9b5;
+  --coord-bg: #6e4b30;
 }
 .board-wrap[data-theme="blue"] {
   --light: #dee3e6;
   --dark: #8ca2ad;
   --hi-light: #e3e78a;
   --hi-dark: #b4b85c;
+  --coord-fg: #dee3e6;
+  --coord-bg: #455a64;
 }
 
 * { box-sizing: border-box; }
@@ -306,10 +312,11 @@ body { font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   pointer-events: none; font: 700 max(10px, calc(var(--side) / 8 * 0.22))/1 system-ui, sans-serif;
 }
 .coords[hidden] { display: none; }
-.coord.file { align-self: end; justify-self: end; padding: 0 3px 2px 0; }
-.coord.rank-label { align-self: start; justify-self: start; padding: 2px 0 0 3px; }
-.coord.on-light { color: var(--dark); }
-.coord.on-dark { color: var(--light); }
+/* Each label on a chip of its own: the two square colours read at 2-3:1 against each other, and the last move's yellow
+   or a premove's blue under a label took it lower still. */
+.coord { color: var(--coord-fg); background-color: var(--coord-bg); border-radius: 3px; padding: 1px 3px; }
+.coord.file { align-self: end; justify-self: end; margin: 0 2px 2px 0; }
+.coord.rank-label { align-self: start; justify-self: start; margin: 2px 0 0 2px; }
 
 .ghost {
   position: absolute; left: 0; top: 0; z-index: 5; width: calc(var(--side) / 8); height: calc(var(--side) / 8);

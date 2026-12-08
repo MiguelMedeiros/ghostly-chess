@@ -260,13 +260,8 @@ export class Board {
     const bottom = this.bottom ?? "w";
     const order = layout(bottom);
     for (let i = 0; i < 8; i++) {
-      const fileSquare = order[7][i];
-      this.fileLabels[i].textContent = fileSquare[0];
-      // In the colour of the other square colour, so it reads on the square it sits on.
-      this.fileLabels[i].className = `coord file ${isLight(fileSquare) ? "on-light" : "on-dark"}`;
-      const rankSquare = order[i][0];
-      this.rankLabels[i].textContent = rankSquare[1];
-      this.rankLabels[i].className = `coord rank-label ${isLight(rankSquare) ? "on-light" : "on-dark"}`;
+      this.fileLabels[i].textContent = order[7][i][0];
+      this.rankLabels[i].textContent = order[i][0][1];
     }
   }
 
