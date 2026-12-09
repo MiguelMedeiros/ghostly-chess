@@ -290,6 +290,8 @@ test.describe("the wide layout in a short window", () => {
         await expect(black.frame.locator(".app")).toHaveAttribute("data-layout", "wide");
         expect(await covered(black.frame), `${width}x${height}`).toEqual([]);
         if (height >= 360) expect(await inView(black.frame), `${width}x${height}`).toEqual([]);
+        // The draw offer's card is one line: the opening line keeps its place (only the takeback ask's takes it).
+        await expect(black.frame.locator(".opening"), `${width}x${height}`).toBeVisible();
       }
       for (const side of sides) await side.context.close();
     });
@@ -311,6 +313,7 @@ test.describe("the wide layout in a short window", () => {
       }
       await white.frame.locator(".takeback-btn").click();
       await expect(black.frame.locator('.offer-card[data-kind="takeback"]')).toBeVisible();
+      await expect(black.frame.locator(".opening")).toBeHidden();
       for (const [width, height] of [[740, 360], [640, 360], [568, 320]] as const) {
         await black.page.setViewportSize({ width, height });
         await expect(black.frame.locator(".app")).toHaveAttribute("data-layout", "wide");

@@ -121,7 +121,7 @@ body { font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 /* There, the contact's takeback ask (two lines of words) and a Resign wrapped under Offer draw are 22 px more than the
    move list can give: the opening line (16 px and its gap) makes way while the card stands. */
 @media (max-height: 420px) {
-  .app[data-layout="wide"] .panel:has(.offer-card:not([hidden])) .opening { display: none; }
+  .app[data-layout="wide"] .panel:has(.offer-card[data-kind="takeback"]:not([hidden])) .opening { display: none; }
 }
 /*
  * Below the board, the board is sized from the panel's reserved height (NARROW_PANEL in ui.ts), so each line keeps its
