@@ -118,6 +118,11 @@ body { font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 /* Beside the board, in a short window, only the move list gives way: a .row's 36 px minimum would let the tools wrapped
    under the review bar, or a Resign wrapped under Offer draw, shrink out of their line and under the next one. */
 .app[data-layout="wide"] .panel > :not(.moves) { flex-shrink: 0; }
+/* There, the contact's takeback ask (two lines of words) and a Resign wrapped under Offer draw are 22 px more than the
+   move list can give: the opening line (16 px and its gap) makes way while the card stands. */
+@media (max-height: 420px) {
+  .app[data-layout="wide"] .panel:has(.offer-card:not([hidden])) .opening { display: none; }
+}
 /*
  * Below the board, the board is sized from the panel's reserved height (NARROW_PANEL in ui.ts), so each line keeps its
  * height whatever it holds: status 20, side 18, opening 16, move row 30, review bar 32, controls 36, notices 18, 6 px

@@ -294,4 +294,37 @@ test.describe("the wide layout in a short window", () => {
       for (const side of sides) await side.context.close();
     });
   }
+
+  // The takeback ask's words wrap to two lines, a card 19 px taller than the draw offer's: where Resign also wraps, the
+  // opening line gives way to it.
+  for (const locale of ["en", "pt", "es", "fr", "it"]) {
+    test(`${locale}: with the contact's takeback ask standing, no control is under another, and at 640x360 all of them show`, async ({ browser }) => {
+      const { white, black, sides } = await chatPair(browser, "top", { viewport: { width: 740, height: 360 } }, undefined, locale);
+      for (const [mover, other, from, to, glyph] of [
+        [white, black, "e2", "e4", /♟/],
+        [black, white, "e7", "e5", /♟/],
+        [white, black, "g1", "f3", /♞/],
+      ] as const) {
+        await mover.frame.locator(`[data-square="${from}"]`).click();
+        await mover.frame.locator(`[data-square="${to}"]`).click();
+        await expect(other.frame.locator(`[data-square="${to}"]`)).toHaveText(glyph);
+      }
+      await white.frame.locator(".takeback-btn").click();
+      await expect(black.frame.locator('.offer-card[data-kind="takeback"]')).toBeVisible();
+      for (const [width, height] of [[740, 360], [640, 360], [568, 320]] as const) {
+        await black.page.setViewportSize({ width, height });
+        await expect(black.frame.locator(".app")).toHaveAttribute("data-layout", "wide");
+        expect(await covered(black.frame), `${width}x${height}`).toEqual([]);
+        if (height >= 360) {
+          expect(await inView(black.frame), `${width}x${height}`).toEqual([]);
+          expect(await black.frame.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), `${width}x${height} scrolls`).toBe(true);
+        }
+      }
+      // Answered, the card goes and the opening line is back.
+      await black.frame.locator(".offer-card .act.primary").click();
+      await expect(black.frame.locator(".offer-card")).toBeHidden();
+      await expect(black.frame.locator(".opening")).toBeVisible();
+      for (const side of sides) await side.context.close();
+    });
+  }
 });
