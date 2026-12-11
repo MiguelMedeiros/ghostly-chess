@@ -451,8 +451,6 @@ export class ChessController {
   private lastAckSent = -Infinity;
   /** The game the "clock looks off" notice was shown for: once per game. */
   private clockNoticed: string | null = null;
-  /** A move that crossed our claim at its ply: held, never applied, until the claimed side answers (C7). */
-  private pending: { n: number; m: string } | null = null;
   /** The contact's takeback ask, by the ply count it goes back to, waiting for this side's answer. */
   private peerAsk: number | null = null;
   /** One takeback ask and one draw offer per own move, and an ask declined here is not shown again: "g:tb:n" keys. */
@@ -1309,10 +1307,10 @@ export class ChessController {
     const game = this.game;
     // A repeat of a ply we hold: an honest resend, and a sign of life.
     if (n < game.m.length && game.m[n] === uci) return void (this.heard = this.mono());
-    // Our claim stands at this ply: the move that crossed it waits, unapplied, for the claimed side's answer (C7).
+    // Our claim stands at this ply: the move that crossed it stays unapplied, and goes with the claimed side's answer
+    // (C7: either answer ends the game at this ply).
     if (game.tc && game.fl === n && n === game.m.length && !game.x) {
       this.heard = this.mono();
-      this.pending = { n, m: uci };
       return;
     }
     const end = this.ended();
@@ -1335,7 +1333,7 @@ export class ChessController {
       const clock = this.contactPly(game, n, t, this.tsMono === undefined ? undefined : this.mono() - this.tsMono);
       if (!clock) {
         this.chess.undo();
-        return this.claim(n, { n, m: uci });
+        return this.claim(n);
       }
       next = this.myTurn(withClock(next, clock));
       // The ack goes before the save: it is what the contact times its own move by.
@@ -1399,10 +1397,9 @@ export class ChessController {
     return out;
   }
 
-  /** Our claim on the contact's time at ply count n (C7): the crossing move, if any, waits for the answer. */
-  private async claim(n: number, pending?: { n: number; m: string }): Promise<void> {
+  /** Our claim on the contact's time at ply count n (C7): the crossing move, if any, stays unapplied. */
+  private async claim(n: number): Promise<void> {
     const game = this.game!;
-    if (pending) this.pending = pending;
     this.game = { ...without(game, "pc"), fl: n };
     await this.saveGame();
     this.changed();
@@ -1515,16 +1512,13 @@ export class ChessController {
       const chess = ok ? replay(moves) : null;
       if (!chess) return this.outOfStep(g);
       if (game.tc) {
-        // Our claim stands at this ply: the move waits for the answer, and the claim goes again (C7).
-        if (game.fl === n) {
-          this.pending = { n, m: extra };
-          return this.sendClaim(game, n);
-        }
+        // Our claim stands at this ply: the move stays unapplied, and the claim goes again (C7).
+        if (game.fl === n) return this.sendClaim(game, n);
         // Caught up from a sync (C9): its t is c[mover], bounded only by the latest ack before it (the move may have
         // been made while the link was down).
         const ack = this.lastAck?.n === n && this.tsMono !== undefined ? this.lastAck.at - this.tsMono : undefined;
         const clock = this.contactPly(game, n, sync.c?.[game.me === "w" ? 1 : 0], ack);
-        if (!clock) return this.claim(n, { n, m: extra });
+        if (!clock) return this.claim(n);
         next = this.myTurn(withClock(next, clock));
         adopted = true;
       }
@@ -1566,7 +1560,6 @@ export class ChessController {
     if (!next.x && !next.d && d && d[0] === other(next.me) && moves.length === plies && (d[1] === plies || (d[1] === plies - 1 && plyBy(d[1]) === d[0] && this.has("takeback")))) {
       next = { ...next, d: "peer", dn: d[1] };
     }
-    if (next.x) this.pending = null;
     if (next.x && next.pc !== undefined) next = without(next, "pc");
     if (adopted) await this.sendAck(next);
     if (next !== game) {
@@ -1657,7 +1650,6 @@ export class ChessController {
       if (option === "decline") return;
       const m = this.game.m.slice(0, -1);
       this.chess = replay(m)!;
-      this.pending = null;
       this.game = { ...without(noOffer(this.game), "pc"), m, k: this.game.k?.slice(0, m.length), x: { why: "agreed" } };
     } else if (this.ended()) return;
     else if (option === "offer") {
@@ -1736,7 +1728,6 @@ export class ChessController {
     this.heard = this.mono();
     if (by === sender) {
       if (n !== game.m.length || this.chess.turn() !== sender) return;
-      this.pending = null;
       this.game = { ...without(noOffer(game), "pc"), x: { why: "time", by: sender } };
       await this.saveGame();
       this.changed();
@@ -1766,7 +1757,6 @@ export class ChessController {
     if (!this.game || this.game.g !== g || n !== this.game.m.length || this.ended()) return;
     if (this.game.fl !== n) return this.notice("bad-message");
     this.heard = this.mono();
-    this.pending = null;
     this.game = { ...without(noOffer(this.game), "pc"), x: { why: "disputed" } };
     await this.saveGame();
     this.changed();
@@ -1828,7 +1818,6 @@ export class ChessController {
     this.chess = replay(next.m) ?? new Chess();
     this.peerAsk = null;
     this.lapsedAsk = null;
-    this.pending = null;
     this.turnStart = this.tsMono = undefined;
     this.lastAck = null;
     this.heard = this.mono();
@@ -1997,7 +1986,7 @@ export class ChessController {
     this.game = game.tc ? { ...game, k: [] } : game;
     this.turnStart = this.tsMono = undefined;
     this.samples = [];
-    this.lastAck = this.pending = null;
+    this.lastAck = null;
     // A takeback ask is for the game it was made in: one left unanswered as that game ended goes with it.
     this.peerAsk = null;
     this.lapsedAsk = null;
