@@ -6,6 +6,10 @@ What each published version of Chess changed, newest first. A version is publish
 
 ## Unreleased
 
+- A screen reader hears the contact's move when a premove answers it: "Your contact: pawn to e5" and then "You: knight
+  to f3", where the premove's move used to replace the contact's before it could be read. A premove that the
+  contact's move leaves illegal is said with that move ("Premove cancelled: d1 to d3 is not legal now"), in all 8
+  languages; before, only its squares' marks went away while the clock ran.
 - The board's coordinates (a to h, 1 to 8) can be read on every square. Each sat in the other square colour, at 2 to
   3:1 against its square on every board, and nearly vanished on a square of the last move or the picked piece (1.3 to
   1.6:1: after castling short, the "e" and "g" under the king and rook). Now each sits on a small chip of its own in

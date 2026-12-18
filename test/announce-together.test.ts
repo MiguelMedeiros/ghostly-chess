@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { mount, open, play, settle, startChat } from "./sides.ts";
+import { createAnnouncer } from "../src/announce.ts";
+import { mount, open, play, settle, startChat, tick } from "./sides.ts";
 
 afterEach(() => document.body.replaceChildren());
 /** What the live region holds: its lines, or its one text. */
@@ -41,5 +42,15 @@ describe("what one render says is heard together", () => {
     const root = mount(again);
     await settle(again, black);
     expect(said(root)).toEqual(["You play white. Your move", "Your contact offers a draw"]);
+  });
+
+  it("two renders in one task are read together, and the next task starts afresh", async () => {
+    const announcer = createAnnouncer();
+    announcer.batch(() => announcer.say("Your contact: pawn to e5"));
+    announcer.batch(() => announcer.say("You: knight to f3"));
+    expect([...announcer.element.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Your contact: pawn to e5", "You: knight to f3"]);
+    await tick();
+    announcer.say("Back to the game");
+    expect(announcer.element.textContent).toBe("Back to the game");
   });
 });

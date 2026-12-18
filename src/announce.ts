@@ -1,7 +1,7 @@
 /**
  * The page's one polite live region. Moves are announced here in words ("Your contact: knight to f6, check"), with game
  * ends and the notices that are not errors. The status line has no role of its own, so a move is not read twice;
- * errors go to the notice line, which keeps role=alert.
+ * errors go to the notice line, which keeps role=alert. What one task says is read together, a line each, in order.
  */
 export interface Announcer {
   readonly element: HTMLElement;
@@ -17,7 +17,13 @@ export function createAnnouncer(): Announcer {
   element.setAttribute("aria-atomic", "true");
   let last = "";
   let said: string[] | undefined;
-  const show = (texts: string[]): void => {
+  // What the region was given in this task. A screen reader reads it once the task ends, so a second render in the same
+  // task (the move a premove plays on the contact's move) adds its lines after these instead of replacing them.
+  let task: string[] | undefined;
+  const show = (fresh: string[]): void => {
+    if (!task) setTimeout(() => (task = undefined));
+    const texts = [...(task ?? []), ...fresh];
+    task = texts;
     // The same words twice in a row (two "check"s) must still be read: a no-break space makes them new text.
     const again = texts.join("\n") === last;
     last = again ? `${texts.join("\n")} ` : texts.join("\n");

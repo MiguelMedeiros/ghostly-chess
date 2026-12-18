@@ -55,7 +55,7 @@ import { createGameOver, createMoveList, createReviewBar, fill, moveWords, openP
 import { pgnOfGame } from "./pgn.ts";
 import { SVG_NS } from "./pieces.ts";
 import { PrefsStore } from "./prefs.ts";
-import { Premove } from "./premove.ts";
+import { Premove, type Queued } from "./premove.ts";
 import { Review } from "./review.ts";
 import { openSettings } from "./settings.ts";
 import { createSetup, invitationWords } from "./setup.ts";
@@ -195,7 +195,9 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   }
   // Made before the page listens to the game: it checks its cursor against each change first.
   const review = new Review(game);
-  const premove = new Premove(game, () => prefs.get().premove);
+  // A premove that was not legal when the contact's move came: said in the render that says that move (render()).
+  let dropped: Queued | null = null;
+  const premove = new Premove(game, () => prefs.get().premove, (move) => (dropped = move));
   // A click, Enter or Space on the reviewed board says why it takes no move, and, while the game goes on, how to get
   // back to it. A game that is over has no move live either, nor one still shown under a new game's setup or invitation
   // (those drop its end).
@@ -417,10 +419,12 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     standingWords.textContent = line?.text ?? "";
     details.hidden = !line?.details;
     // One render's news is heard together: a review that ends ("Back to the game") first, then the game's (a new game's
-    // colour, a move, its end, the contact's draw offer).
+    // colour, a move, its end, the contact's draw offer), then a premove that move left illegal, which goes unplayed.
     announcer.batch(() => {
       announceReview(record, at);
       announce(view);
+      if (dropped) announcer.say(fill(t.say_premoveDropped, { from: dropped.from, to: dropped.to }));
+      dropped = null;
     });
     // Sounds: a change of the live game; else a step forward of the review (no end sound for that).
     const live = soundOf(seen, view);
