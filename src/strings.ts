@@ -161,6 +161,8 @@ export const en = {
   abort: "Abort",
   set_premove: "Allow premoves",
   premove: "premove",
+  /** Read with the contact's move when it left the premove queued from {from} to {to} illegal, so it was not played. */
+  say_premoveDropped: "Premove cancelled: {from} to {to} is not legal now",
   /** In the name of the square of a king in check: "e8, black king, in check". */
   inCheck: "in check",
   /** Where the review is: a ply of the game (1 is white's first move) of all its plies so far. */

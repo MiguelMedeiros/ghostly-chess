@@ -225,6 +225,8 @@ describe("names between two Chess 2.3.0", () => {
     const white = ana.game.view().me === "w" ? ana : bob;
     const black = white === ana ? bob : ana;
     const root = mount(white);
+    // The page's start ("You play white. Your move") is said in a task before the move's, as a person's move comes.
+    await settle(white, black);
     await play({ white, black }, "e2e4");
     expect(root.querySelector(".announce")!.textContent!.trim()).toBe("You: pawn to e4");
     await play({ white, black }, "e7e5");
