@@ -23,7 +23,8 @@ What each published version of Chess changed, newest first. A version is publish
 - In a short window with the moves beside the board, such as a phone on its side, no control is drawn under another
   any more. Before, your contact's draw offer or takeback ask covered the Sounds, Flip board and Settings buttons, and in
   French, Spanish, Portuguese and Italian Resign went below the page (at 480x320, the tools sat under Take back even
-  with no offer). Now the move list gives way, down to one row.
+  with no offer). Now the move list gives way, down to one row, and while your contact's takeback ask stands (its
+  words take two lines) the opening's name too.
 - A move the chat could not send while your contact still had Chess open goes again by itself a moment later. Before,
   it went again only in a timed game still going on: in an untimed game, or with a move that ended the game (a mate),
   your contact waited for it until one of you opened Chess again.
