@@ -230,6 +230,11 @@ export interface ControllerOptions {
   now?: () => number;
   /** How often our hello goes again while the contact's is awaited with the contact open; 0 never. */
   helloRetryMs?: number;
+  /**
+   * How long after a refused move, claim or sync (the contact still open) our state goes again by itself; 0 never. The
+   * page's tick() does it sooner in a timed game, but it runs only while a timed game goes on.
+   */
+  retryMs?: number;
   /** A monotonic clock in ms (performance.now): what the clocks time by within a run. `now` is the wall clock. */
   mono?: () => number;
   /** The features this side names (tests make a Chess 2.0.0 with none). */
@@ -241,6 +246,7 @@ const RESYNC_GAP_MS = 1000;
 /** At most one hello in answer a second, so a flood of hellos is not echoed. */
 const HELLO_ANSWER_GAP_MS = 1000;
 const HELLO_RETRY_MS = 3000;
+const RETRY_MS = 2000;
 /** How long after our move first went out an accept of the offer it cleared (dl) may still have crossed it. */
 const LAPSE_MS = 5000;
 
@@ -410,7 +416,9 @@ export class ChessController {
   private lastResync = -Infinity;
   private lastHelloAnswer = -Infinity;
   private readonly helloRetryMs: number;
+  private readonly retryMs: number;
   private helloTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** An answer held back by the one-a-second limit: it goes when the second is up (one, however many came). */
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<() => void>();
@@ -443,8 +451,6 @@ export class ChessController {
   private lastAckSent = -Infinity;
   /** The game the "clock looks off" notice was shown for: once per game. */
   private clockNoticed: string | null = null;
-  /** A move that crossed our claim at its ply: held, never applied, until the claimed side answers (C7). */
-  private pending: { n: number; m: string } | null = null;
   /** The contact's takeback ask, by the ply count it goes back to, waiting for this side's answer. */
   private peerAsk: number | null = null;
   /** One takeback ask and one draw offer per own move, and an ask declined here is not shown again: "g:tb:n" keys. */
@@ -487,6 +493,7 @@ export class ChessController {
     this.own = options.features ?? OWN_FEATURES;
     this.negotiator = new Negotiator(this.own);
     this.helloRetryMs = options.helloRetryMs ?? HELLO_RETRY_MS;
+    this.retryMs = options.retryMs ?? RETRY_MS;
     this.queue = new Promise<void>((resolve) => (this.loaded = resolve));
     // Listening from the first moment: the broker hands over an event once, as it comes, and one that came while the
     // app was still loading (the contact opening Chess, their first seek) would be lost, leaving this side waiting.
@@ -531,6 +538,8 @@ export class ChessController {
   stop(): void {
     for (const off of this.unsubscribe.splice(0)) off();
     this.clearHelloTimers();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
   }
 
   /** Waits for every message received so far to be handled (for tests and for the UI after an action). */
@@ -1135,6 +1144,8 @@ export class ChessController {
     this.heard = this.mono();
     if (!peer.open) {
       this.retry = false; // the contact's next open brings our state anyway
+      clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
       this.invitation = null; // it comes again with the contact's next open
       this.peerAsk = null; // so does a takeback ask
       this.negotiator.close();
@@ -1296,10 +1307,10 @@ export class ChessController {
     const game = this.game;
     // A repeat of a ply we hold: an honest resend, and a sign of life.
     if (n < game.m.length && game.m[n] === uci) return void (this.heard = this.mono());
-    // Our claim stands at this ply: the move that crossed it waits, unapplied, for the claimed side's answer (C7).
+    // Our claim stands at this ply: the move that crossed it stays unapplied, and goes with the claimed side's answer
+    // (C7: either answer ends the game at this ply).
     if (game.tc && game.fl === n && n === game.m.length && !game.x) {
       this.heard = this.mono();
-      this.pending = { n, m: uci };
       return;
     }
     const end = this.ended();
@@ -1322,7 +1333,7 @@ export class ChessController {
       const clock = this.contactPly(game, n, t, this.tsMono === undefined ? undefined : this.mono() - this.tsMono);
       if (!clock) {
         this.chess.undo();
-        return this.claim(n, { n, m: uci });
+        return this.claim(n);
       }
       next = this.myTurn(withClock(next, clock));
       // The ack goes before the save: it is what the contact times its own move by.
@@ -1386,10 +1397,9 @@ export class ChessController {
     return out;
   }
 
-  /** Our claim on the contact's time at ply count n (C7): the crossing move, if any, waits for the answer. */
-  private async claim(n: number, pending?: { n: number; m: string }): Promise<void> {
+  /** Our claim on the contact's time at ply count n (C7): the crossing move, if any, stays unapplied. */
+  private async claim(n: number): Promise<void> {
     const game = this.game!;
-    if (pending) this.pending = pending;
     this.game = { ...without(game, "pc"), fl: n };
     await this.saveGame();
     this.changed();
@@ -1502,16 +1512,13 @@ export class ChessController {
       const chess = ok ? replay(moves) : null;
       if (!chess) return this.outOfStep(g);
       if (game.tc) {
-        // Our claim stands at this ply: the move waits for the answer, and the claim goes again (C7).
-        if (game.fl === n) {
-          this.pending = { n, m: extra };
-          return this.sendClaim(game, n);
-        }
+        // Our claim stands at this ply: the move stays unapplied, and the claim goes again (C7).
+        if (game.fl === n) return this.sendClaim(game, n);
         // Caught up from a sync (C9): its t is c[mover], bounded only by the latest ack before it (the move may have
         // been made while the link was down).
         const ack = this.lastAck?.n === n && this.tsMono !== undefined ? this.lastAck.at - this.tsMono : undefined;
         const clock = this.contactPly(game, n, sync.c?.[game.me === "w" ? 1 : 0], ack);
-        if (!clock) return this.claim(n, { n, m: extra });
+        if (!clock) return this.claim(n);
         next = this.myTurn(withClock(next, clock));
         adopted = true;
       }
@@ -1553,7 +1560,6 @@ export class ChessController {
     if (!next.x && !next.d && d && d[0] === other(next.me) && moves.length === plies && (d[1] === plies || (d[1] === plies - 1 && plyBy(d[1]) === d[0] && this.has("takeback")))) {
       next = { ...next, d: "peer", dn: d[1] };
     }
-    if (next.x) this.pending = null;
     if (next.x && next.pc !== undefined) next = without(next, "pc");
     if (adopted) await this.sendAck(next);
     if (next !== game) {
@@ -1644,7 +1650,6 @@ export class ChessController {
       if (option === "decline") return;
       const m = this.game.m.slice(0, -1);
       this.chess = replay(m)!;
-      this.pending = null;
       this.game = { ...without(noOffer(this.game), "pc"), m, k: this.game.k?.slice(0, m.length), x: { why: "agreed" } };
     } else if (this.ended()) return;
     else if (option === "offer") {
@@ -1723,7 +1728,6 @@ export class ChessController {
     this.heard = this.mono();
     if (by === sender) {
       if (n !== game.m.length || this.chess.turn() !== sender) return;
-      this.pending = null;
       this.game = { ...without(noOffer(game), "pc"), x: { why: "time", by: sender } };
       await this.saveGame();
       this.changed();
@@ -1753,7 +1757,6 @@ export class ChessController {
     if (!this.game || this.game.g !== g || n !== this.game.m.length || this.ended()) return;
     if (this.game.fl !== n) return this.notice("bad-message");
     this.heard = this.mono();
-    this.pending = null;
     this.game = { ...without(noOffer(this.game), "pc"), x: { why: "disputed" } };
     await this.saveGame();
     this.changed();
@@ -1815,7 +1818,6 @@ export class ChessController {
     this.chess = replay(next.m) ?? new Chess();
     this.peerAsk = null;
     this.lapsedAsk = null;
-    this.pending = null;
     this.turnStart = this.tsMono = undefined;
     this.lastAck = null;
     this.heard = this.mono();
@@ -1984,7 +1986,7 @@ export class ChessController {
     this.game = game.tc ? { ...game, k: [] } : game;
     this.turnStart = this.tsMono = undefined;
     this.samples = [];
-    this.lastAck = this.pending = null;
+    this.lastAck = null;
     // A takeback ask is for the game it was made in: one left unanswered as that game ended goes with it.
     this.peerAsk = null;
     this.lapsedAsk = null;
@@ -2072,9 +2074,29 @@ export class ChessController {
       // The peer closed or the chat dropped: the sync on its next open carries this. A lost ack says nothing. Refused
       // with the contact still open (a held session), our state goes again from tick().
       if (message.k !== "ack" && !this.quiet) this.notice("send-failed");
-      if (this.peerOpen && ["move", "flag", "dispute", "sync"].includes(message.k)) this.retry = true;
+      if (this.peerOpen && ["move", "flag", "dispute", "sync"].includes(message.k)) {
+        this.retry = true;
+        this.scheduleRetry();
+      }
       return false;
     }
+  }
+
+  /**
+   * Our state goes again a moment after a refused frame, also when no tick() runs: an untimed game, or a move that
+   * ended the game. Without it the contact, still open, would wait for that move until one of us opened Chess again.
+   */
+  private scheduleRetry(): void {
+    if (this.retryTimer || this.retryMs <= 0) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      void this.enqueue(async () => {
+        if (!this.retry || !this.peerOpen) return;
+        this.retry = false;
+        if (!(await this.resync(true))) this.retry = true;
+        if (this.retry) this.scheduleRetry();
+      });
+    }, this.retryMs);
   }
 
   private async saveGame(): Promise<void> {

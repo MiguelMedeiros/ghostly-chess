@@ -70,6 +70,28 @@ describe("a premove", () => {
     expect(white.notices).toEqual([]);
   });
 
+  it("tells `dropped` once of an illegal one, before its listeners, and never of a legal one", async () => {
+    const sides = await startChat();
+    const { white, black } = sides;
+    await play(sides, "e2e4");
+    const heard: string[] = [];
+    const premove = new Premove(white.game, () => true, (move) => heard.push(`dropped ${move.from}${move.to}`));
+    premove.subscribe(() => heard.push("changed"));
+    expect(premove.set("g1", "f3")).toBe(true);
+    heard.length = 0;
+    await play(sides, "e7e5");
+    expect(white.game.view().plies).toBe(3);
+    expect(heard).toEqual(["changed"]);
+    // The queen through its own d2 pawn: a target on an empty board, never legal here.
+    expect(premove.set("d1", "d3")).toBe(true);
+    heard.length = 0;
+    expect(await black.game.move("g8", "f6")).toBe(true);
+    await settle(white, black);
+    expect(heard).toEqual(["dropped d1d3", "changed"]);
+    expect(white.game.view().plies).toBe(4);
+    premove.stop();
+  });
+
   it("to the last rank sends a queen promotion", async () => {
     const { white, black, pw } = await game("h2h4", "g7g5", "h4g5", "h7h6", "g5h6", "g8f6", "h6h7");
     expect(pw.set("h7", "g8")).toBe(true);

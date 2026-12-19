@@ -153,6 +153,18 @@ export const pt: Strings = {
   abort: "Anular",
   set_premove: "Permitir pré-lances",
   premove: "pré-lance",
+  say_premoveDropped: "Pré-lance cancelado: {from} para {to} não é válido agora",
+  inCheck: "em xeque",
+  reviewAt: "o lance {n} de {total}",
+  reviewStart: "a posição inicial",
+  boardReviewing: "{board}, revendo {at}",
+  say_review: "Revendo {at}",
+  say_live: "De volta ao jogo",
+  say_reviewLocked: "Revendo {at}: nenhum lance aqui. Use “{back}” para jogar",
+  say_reviewLockedOver: "Revendo {at}: nenhum lance aqui",
+  startFailed: "O Xadrez não abriu",
+  startFailedHint: "Feche o Xadrez e abra de novo.",
+  startFailedDetails: "Detalhes",
 };
 
 export const es: Strings = {
@@ -304,6 +316,18 @@ export const es: Strings = {
   abort: "Anular",
   set_premove: "Permitir premovimientos",
   premove: "premovimiento",
+  say_premoveDropped: "Premovimiento cancelado: {from} a {to} no es válido ahora",
+  inCheck: "en jaque",
+  reviewAt: "la jugada {n} de {total}",
+  reviewStart: "la posición inicial",
+  boardReviewing: "{board}, revisando {at}",
+  say_review: "Revisando {at}",
+  say_live: "De vuelta a la partida",
+  say_reviewLocked: "Revisando {at}: aquí no se juega. Usa “{back}” para jugar",
+  say_reviewLockedOver: "Revisando {at}: aquí no se juega",
+  startFailed: "Ajedrez no se pudo abrir",
+  startFailedHint: "Cierra Ajedrez y vuelve a abrirlo.",
+  startFailedDetails: "Detalles",
 };
 
 export const fr: Strings = {
@@ -455,6 +479,18 @@ export const fr: Strings = {
   abort: "Annuler la partie",
   set_premove: "Autoriser les pré-coups",
   premove: "pré-coup",
+  say_premoveDropped: "Pré-coup annulé\u00a0: {from} en {to} n’est plus possible",
+  inCheck: "en échec",
+  reviewAt: "le coup {n} sur {total}",
+  reviewStart: "la position de départ",
+  boardReviewing: "{board}, en revue : {at}",
+  say_review: "En revue : {at}",
+  say_live: "De retour dans la partie",
+  say_reviewLocked: "En revue : {at}, aucun coup ici. Utilisez « {back} » pour jouer",
+  say_reviewLockedOver: "En revue : {at}, aucun coup ici",
+  startFailed: "Échecs n'a pas pu s'ouvrir",
+  startFailedHint: "Fermez Échecs et rouvrez-le.",
+  startFailedDetails: "Détails",
 };
 
 export const it: Strings = {
@@ -606,6 +642,18 @@ export const it: Strings = {
   abort: "Annulla partita",
   set_premove: "Consenti le premosse",
   premove: "premossa",
+  say_premoveDropped: "Premossa annullata: {from} in {to} non è più valida",
+  inCheck: "sotto scacco",
+  reviewAt: "la mossa {n} di {total}",
+  reviewStart: "la posizione iniziale",
+  boardReviewing: "{board}, in revisione: {at}",
+  say_review: "In revisione: {at}",
+  say_live: "Di nuovo in partita",
+  say_reviewLocked: "In revisione: {at}, nessuna mossa qui. Usa “{back}” per giocare",
+  say_reviewLockedOver: "In revisione: {at}, nessuna mossa qui",
+  startFailed: "Impossibile aprire Scacchi",
+  startFailedHint: "Chiudi Scacchi e riaprilo.",
+  startFailedDetails: "Dettagli",
 };
 
 export const ja: Strings = {
@@ -757,6 +805,18 @@ export const ja: Strings = {
   abort: "中止",
   set_premove: "先行入力を使う",
   premove: "先行入力",
+  say_premoveDropped: "先行入力を取り消しました：{from}から{to}へは今は指せません",
+  inCheck: "チェック中",
+  reviewAt: "{total}手中{n}手目",
+  reviewStart: "開始局面",
+  boardReviewing: "{board}、振り返り中：{at}",
+  say_review: "振り返り中：{at}",
+  say_live: "対局に戻りました",
+  say_reviewLocked: "振り返り中（{at}）は指せません。「{back}」で対局に戻ります",
+  say_reviewLockedOver: "振り返り中（{at}）は指せません",
+  startFailed: "チェスを開けませんでした",
+  startFailedHint: "チェスを閉じて、もう一度開いてください。",
+  startFailedDetails: "詳細",
 };
 
 export const zh: Strings = {
@@ -908,6 +968,18 @@ export const zh: Strings = {
   abort: "中止",
   set_premove: "允许预走",
   premove: "预走",
+  say_premoveDropped: "预走已取消：{from}到{to}现在不合法",
+  inCheck: "被将军",
+  reviewAt: "第{n}步（共{total}步）",
+  reviewStart: "初始局面",
+  boardReviewing: "{board}，正在回顾：{at}",
+  say_review: "正在回顾：{at}",
+  say_live: "已回到对局",
+  say_reviewLocked: "正在回顾{at}，这里不能走棋。用“{back}”回到对局",
+  say_reviewLockedOver: "正在回顾{at}，这里不能走棋",
+  startFailed: "国际象棋无法打开",
+  startFailedHint: "请关闭国际象棋，然后重新打开。",
+  startFailedDetails: "详细信息",
 };
 
 export const ar: Strings = {
@@ -1059,4 +1131,16 @@ export const ar: Strings = {
   abort: "إلغاء المباراة",
   set_premove: "السماح بالنقلات المسبقة",
   premove: "نقلة مسبقة",
+  say_premoveDropped: "أُلغيت النقلة المسبقة: {from} إلى {to} غير مسموحة الآن",
+  inCheck: "في وضع كش",
+  reviewAt: "النقلة {n} من {total}",
+  reviewStart: "وضع البداية",
+  boardReviewing: "{board}، مراجعة: {at}",
+  say_review: "مراجعة: {at}",
+  say_live: "عدت إلى اللعبة",
+  say_reviewLocked: "مراجعة: {at}، لا نقلات هنا. استخدم «{back}» للعب",
+  say_reviewLockedOver: "مراجعة: {at}، لا نقلات هنا",
+  startFailed: "تعذّر فتح الشطرنج",
+  startFailedHint: "أغلق الشطرنج ثم افتحه من جديد.",
+  startFailedDetails: "التفاصيل",
 };

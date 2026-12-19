@@ -1,5 +1,5 @@
 // changes/: one file per pull request instead of one list in CHANGES.md, so parallel pull requests stop conflicting
-// on it (ghostly-agents#8290). A release folds the files into CHANGES.md (docs/PUBLISHING.md, step 2).
+// on it. A release folds the files into CHANGES.md (docs/PUBLISHING.md, step 2).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
