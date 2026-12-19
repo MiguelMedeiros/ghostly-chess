@@ -1903,9 +1903,11 @@ export class ChessController {
   /**
    * Out of time on this side's own turn: the flag goes instead of the action (a resignation, a draw offer or answer,
    * a takeback ask), as it does instead of a move (C6). The game was lost on time before the action. True when so.
+   * With our own takeback ask waiting it does not flag, as tick() does not: the flag could cross the contact's accept,
+   * which takes our ply back and with it the turn whose time ran out.
    */
   private async flagFirst(): Promise<boolean> {
-    if (!this.ownOut()) return false;
+    if (!this.ownOut() || this.asking()) return false;
     await this.selfFlag();
     return true;
   }

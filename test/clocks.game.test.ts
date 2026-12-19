@@ -673,7 +673,7 @@ describe("an action after this side's time ran out", () => {
   it("accepting the contact's offer with Offer draw flags instead", async () => {
     const { white } = await outOfTime(
       (white) => white.game.offerDraw(),
-      async (white, black, link) => {
+      async (_white, black, link) => {
         await black.game.offerDraw();
         await link.advance(100, 10);
       },
@@ -684,5 +684,30 @@ describe("an action after this side's time ran out", () => {
   it("asking for a takeback flags instead: no ask goes", async () => {
     const { white } = await outOfTime((white) => white.game.takeback());
     expect(white.broker.kinds("takeback")).toEqual([]);
+  });
+
+  it("with our own takeback ask waiting, Offer draw does not flag: the accept takes the ply back and both sides agree", async () => {
+    const { link, white, black } = await timedGame([60, 0]);
+    for (const [side, uci] of [[white, "e2e4"], [black, "e7e5"], [white, "g1f3"], [black, "b8c6"]] as const) await play(link, side, uci);
+    await white.game.takeback();
+    await link.advance(100, 10);
+    expect(black.game.view().takeback).toBe("peer");
+    elapse(link, 61_000);
+    await white.game.offerDraw();
+    expect(flags(white)).toEqual([]);
+    expect(end(white)).toBeUndefined();
+    await black.game.answerTakeback(true);
+    await link.advance(1000, 10);
+    expect(record(white).m).toHaveLength(2);
+    expect(record(black).m).toHaveLength(2);
+    // Back at ply 2, white's time is still up: its next tick flags, and both sides end alike.
+    await white.game.tick();
+    await link.advance(60_000, 500);
+    await black.game.tick();
+    await link.advance(1000, 10);
+    expect(record(white).m).toHaveLength(2);
+    expect(record(black).m).toHaveLength(2);
+    expect(end(white)).toEqual(end(black));
+    expect(end(white)).toEqual({ result: "0-1", why: "time" });
   });
 });
