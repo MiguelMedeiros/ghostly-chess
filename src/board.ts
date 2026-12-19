@@ -112,11 +112,13 @@ export class Board {
   private side = 0;
   private readonly offs: (() => void)[] = [];
 
+  /** `idle` hears of a click, Enter or Space on a board that takes no move now (the page says why, when it can). */
   constructor(
     private readonly game: BoardGame,
     private readonly t: Strings,
     private readonly store: PrefsStore,
     private readonly premove?: Premove,
+    private readonly idle?: () => void,
   ) {
     this.prefs = store.get();
     this.view = game.view();
@@ -216,6 +218,11 @@ export class Board {
     if (previous >= 0 && view.plies === previous + 1 && view.lastMove && view.plies !== this.noSlide) this.slide(view.lastMove);
   }
 
+  /** The grid's accessible name: "Chessboard", or what it shows while reviewing. */
+  name(text: string): void {
+    if (this.grid.getAttribute("aria-label") !== text) this.grid.setAttribute("aria-label", text);
+  }
+
   destroy(): void {
     for (const off of this.offs.splice(0)) off();
     this.endDrag();
@@ -253,13 +260,8 @@ export class Board {
     const bottom = this.bottom ?? "w";
     const order = layout(bottom);
     for (let i = 0; i < 8; i++) {
-      const fileSquare = order[7][i];
-      this.fileLabels[i].textContent = fileSquare[0];
-      // In the colour of the other square colour, so it reads on the square it sits on.
-      this.fileLabels[i].className = `coord file ${isLight(fileSquare) ? "on-light" : "on-dark"}`;
-      const rankSquare = order[i][0];
-      this.rankLabels[i].textContent = rankSquare[1];
-      this.rankLabels[i].className = `coord rank-label ${isLight(rankSquare) ? "on-light" : "on-dark"}`;
+      this.fileLabels[i].textContent = order[7][i][0];
+      this.rankLabels[i].textContent = order[i][0][1];
     }
   }
 
@@ -284,7 +286,8 @@ export class Board {
       if (last) classes.push("last");
       const pre = Boolean(queued && (queued.from === square || queued.to === square));
       if (pre) classes.push("premove");
-      if (view.inCheck && piece?.type === "k" && piece.color === view.turn) classes.push("check");
+      const check = view.inCheck && piece?.type === "k" && piece.color === view.turn;
+      if (check) classes.push("check");
       if (square === this.dragFrom) classes.push("dragging");
       if (square === this.hover) classes.push("hover"); // last: markHover relies on it
       const parts = [square, piece ? t.piece.replace("{colour}", piece.color === "w" ? t.white : t.black).replace("{piece}", t[`piece_${piece.type}`]) : t.empty];
@@ -292,6 +295,8 @@ export class Board {
       if (target) parts.push(t.canMoveHere);
       if (last) parts.push(t.lastMove);
       if (pre) parts.push(t.premove);
+      // Check is not shown by its red glow alone.
+      if (check) parts.push(t.inCheck);
       const next: Drawn = {
         piece: key,
         set: key ? set : "",
@@ -540,7 +545,10 @@ export class Board {
     this.focus = square;
     const view = this.game.view();
     this.view = view;
-    if (!this.live(view) || this.promotion) return this.render(view);
+    if (!this.live(view) || this.promotion) {
+      if (!this.promotion) this.idle?.();
+      return this.render(view);
+    }
     if (this.selected && this.targetsOf(this.selected).some((m) => m.to === square)) return this.play(this.selected, square, false);
     this.selected = this.selected !== square && this.targetsOf(square).length ? square : null;
     // A click on a square that is not a target drops the premove.
@@ -615,6 +623,14 @@ export class Board {
       this.closePromotion(true);
     });
     const column = el("div", `promo-col ${down ? "down" : "up"}`);
+    // The picker opens on the press that reached the square, and the queen stands on that square: a touch's click,
+    // sent where the finger was released, would pick it. A pointer's click counts only after a press on the picker;
+    // a click no pointer made (detail 0: Enter, Space, assistive tech) always counts.
+    let pressed = false;
+    column.addEventListener("pointerdown", () => (pressed = true));
+    const pick = (e: MouseEvent, then: () => void) => {
+      if (e.detail === 0 || pressed) then();
+    };
     column.style.left = `${col * 12.5}%`;
     if (down) column.style.top = "0";
     else column.style.bottom = "0";
@@ -629,7 +645,7 @@ export class Board {
         text.setAttribute("aria-hidden", "true");
         b.append(text);
       } else b.append(pieceSvg(`${colour}${p}`));
-      b.addEventListener("click", () => this.choose(p));
+      b.addEventListener("click", (e) => pick(e, () => this.choose(p)));
       return b;
     });
     if (!down) buttons.reverse();
@@ -637,7 +653,7 @@ export class Board {
     cancel.type = "button";
     cancel.textContent = "×";
     cancel.setAttribute("aria-label", this.t.cancel);
-    cancel.addEventListener("click", () => this.closePromotion(true));
+    cancel.addEventListener("click", (e) => pick(e, () => this.closePromotion(true)));
     if (down) column.append(...buttons, cancel);
     else column.append(cancel, ...buttons);
     overlay.append(shade, column);
