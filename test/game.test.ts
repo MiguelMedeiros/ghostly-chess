@@ -339,7 +339,7 @@ describe("invitations in version 2", () => {
 
   it("shows a version 1 frame naming a dv:2 game as out of step", async () => {
     for (const frame of [
-      (g: string, s: SavedGame) => encodeV1({ k: "move", g, n: 0, m: "e2e4" }),
+      (g: string) => encodeV1({ k: "move", g, n: 0, m: "e2e4" }),
       (g: string, s: SavedGame) => encodeV1({ k: "sync", g, s: [s.s[1], s.s[0]], m: [] }),
       (g: string) => encodeV1({ k: "resign", g }),
       (g: string) => encodeV1({ k: "draw", g, o: "offer" }),

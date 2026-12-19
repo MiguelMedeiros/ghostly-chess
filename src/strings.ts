@@ -161,6 +161,28 @@ export const en = {
   abort: "Abort",
   set_premove: "Allow premoves",
   premove: "premove",
+  /** Read with the contact's move when it left the premove queued from {from} to {to} illegal, so it was not played. */
+  say_premoveDropped: "Premove cancelled: {from} to {to} is not legal now",
+  /** In the name of the square of a king in check: "e8, black king, in check". */
+  inCheck: "in check",
+  /** Where the review is: a ply of the game (1 is white's first move) of all its plies so far. */
+  reviewAt: "move {n} of {total}",
+  reviewStart: "the starting position",
+  /** The board's name while it shows a past position: "Chessboard, reviewing move 3 of 4". */
+  boardReviewing: "{board}, reviewing {at}",
+  /** Read at each step of the review, before the move shown: "Reviewing move 3 of 4, White: knight to f3". */
+  say_review: "Reviewing {at}",
+  /** Read when the review returns to the live game. */
+  say_live: "Back to the game",
+  /** Read on a click, Enter or Space on the board while reviewing. {back} is the Back to live button's name. */
+  say_reviewLocked: "Reviewing {at}: no move here. Press {back} to play",
+  /** say_reviewLocked once the game is over, when the live game takes no move either. */
+  say_reviewLockedOver: "Reviewing {at}: no move here",
+  /** The page when the client refuses Chess's start (its context or the saved game), with the next step under it. */
+  startFailed: "Chess could not open",
+  startFailedHint: "Close Chess and open it again.",
+  /** The name of that page's ⓘ, which holds the client's code. */
+  startFailedDetails: "Details",
 };
 
 export type Strings = typeof en;
