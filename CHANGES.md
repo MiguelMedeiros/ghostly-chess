@@ -4,10 +4,7 @@ What each published version of Chess changed, newest first. A version is publish
 `app.ghostlyapp`, is committed here and the [Ghostly store](https://github.com/MiguelMedeiros/ghostly-store) lists it
 ([docs/PUBLISHING.md](docs/PUBLISHING.md)). `sequence` is the number Ghostly orders versions by.
 
-## Unreleased
-
-- On a phone, a tap beside the promotion picker closes it and does nothing else. Before, it also picked up the piece
-  under the finger, so the next tap could move that piece.
+Changes merged but not published yet sit in [changes/](changes/), one file per pull request; a release folds them in here.
 
 ## 2.3.1 (sequence 5)
 
