@@ -179,9 +179,9 @@ describe("the message protocol", () => {
   it("cuts a hello's name over 48 code points instead of refusing the hello", () => {
     // A display field never stops two sides from pairing: a later Chess may allow longer names.
     const hello = (n: string) => parseMessage({ p: "chess", v: 2, k: "hello", pv: 2, f: [], n });
-    expect(hello("a".repeat(49))).toEqual({ ok: true, v: 2, message: { k: "hello", pv: 2, f: [], n: "a".repeat(48) } });
-    expect(hello("😀".repeat(49))).toEqual({ ok: true, v: 2, message: { k: "hello", pv: 2, f: [], n: "😀".repeat(48) } });
-    expect(hello(`${"a".repeat(47)} ${"b".repeat(4000)}`)).toEqual({ ok: true, v: 2, message: { k: "hello", pv: 2, f: [], n: "a".repeat(47) } });
+    expect(hello("a".repeat(49))).toEqual({ ok: true, v: 2, message: { k: "hello", pv: 2, f: [], n: `${"a".repeat(47)}…` } });
+    expect(hello("😀".repeat(49))).toEqual({ ok: true, v: 2, message: { k: "hello", pv: 2, f: [], n: `${"😀".repeat(47)}…` } });
+    expect(hello(`${"a".repeat(47)} ${"b".repeat(4000)}`)).toEqual({ ok: true, v: 2, message: { k: "hello", pv: 2, f: [], n: `${"a".repeat(47)}…` } });
     // The frame's own cap still holds.
     expect(hello("a".repeat(17000))).toEqual({ ok: false, reason: "too-big" });
   });

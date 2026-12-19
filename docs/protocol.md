@@ -46,7 +46,7 @@ Version 2 keeps every kind above, and adds fields and kinds:
 
 | Kind | Fields | Meaning |
 |---|---|---|
-| `hello` (new) | `pv`, `f`, `n?`, `re?` | `pv` = 2, the protocol the sender speaks; `f` = its features (at most 16 names of `[a-z-]`, 16 characters or fewer); `n` = its display name, a string (cleaned on receipt and cut to 48 code points: see Names); `re` = 1 when the hello answers one (any other value refuses the frame) |
+| `hello` (new) | `pv`, `f`, `n?`, `re?` | `pv` = 2, the protocol the sender speaks; `f` = its features (at most 16 names of `[a-z-]`, 16 characters or fewer); `n` = its display name, a string (cleaned on receipt and kept to 48 code points, a longer one cut before a word and ended with "…": see Names); `re` = 1 when the hello answers one (any other value refuses the frame) |
 | `seek` | `c`, `a`, `tc?`, `r?` | An invitation with its terms: `tc` = [base s, increment s], base 15 to 10800, increment 0 to 60, absent for unlimited; `r` = the game this is a rematch of |
 | `decline` (new) | `c` | Declines the invitation whose commitment is `c` |
 | `reveal` | `s`, `c` | Unchanged |
@@ -266,8 +266,12 @@ no name (one that does not pass it to apps yet) leaves Chess as it is without th
 - Cleaning, the same before sending and again on receipt: NFC, then no character of Unicode's "Other" classes (Cc and
   Cf: controls, bidi overrides and isolates, zero-width characters; a lone surrogate; private-use and unassigned code
   points) and no blank that is not a space (the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, the Braille blank
-  U+2800, U+FFFC), whitespace collapsed to one space, trimmed, and cut to 48 code points without splitting a
-  surrogate pair. A name with no letter, digit, punctuation or symbol left is no name. A raw `n` over 48 code points
+  U+2800, U+FFFC), whitespace collapsed to one space, trimmed, and kept to 48 code points: a longer name keeps the
+  words that fit in 47, cut before a space or a hyphen, and ends with "…" (U+2026, inside the 48). When that would
+  keep fewer than 24 (one long word, a name written without spaces), it is cut at 47 between two grapheme clusters
+  (whole code points where the browser has no `Intl.Segmenter`), never inside a surrogate pair, plus "…". A cut name
+  cleans to itself, so the receiver's second pass changes nothing. A name with no letter, digit, punctuation or symbol
+  left is no name. A raw `n` over 48 code points
   is cut like any other, never refused: a display field does not stop two sides from pairing. An `n` that is not a
   string still refuses the hello.
 - Known limits of the cleaning. The zero-width joiner and non-joiner go with the other format characters, so a name
