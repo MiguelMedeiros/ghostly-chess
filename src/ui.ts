@@ -55,7 +55,7 @@ import { createGameOver, createMoveList, createReviewBar, fill, moveWords, openP
 import { pgnOfGame } from "./pgn.ts";
 import { SVG_NS } from "./pieces.ts";
 import { PrefsStore } from "./prefs.ts";
-import { Premove } from "./premove.ts";
+import { Premove, type Queued } from "./premove.ts";
 import { Review } from "./review.ts";
 import { openSettings } from "./settings.ts";
 import { createSetup, invitationWords } from "./setup.ts";
@@ -76,9 +76,10 @@ const NOTICE_KEY: Record<Notice, StringKey> = {
   "clock-off": "notice_clockOff",
   "taken-back": "takenBack",
   "takeback-declined": "notice_takebackDeclined",
+  "draw-declined": "notice_drawDeclined",
 };
 /** Notices that report what happened rather than a fault: they are announced politely, not as alerts. */
-const INFO_NOTICES = new Set<Notice>(["toss-restarted", "peer-new-game", "declined", "taken-back", "takeback-declined"]);
+const INFO_NOTICES = new Set<Notice>(["toss-restarted", "peer-new-game", "declined", "taken-back", "takeback-declined", "draw-declined"]);
 
 /** The panel's width beside the board, and the smallest board side (24 px squares, WCAG 2.2's target size). */
 const PANEL_WIDTH = 240;
@@ -194,8 +195,14 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   }
   // Made before the page listens to the game: it checks its cursor against each change first.
   const review = new Review(game);
-  const premove = new Premove(game, () => prefs.get().premove);
-  const board = new Board(review, t, prefs, premove);
+  // A premove that was not legal when the contact's move came: said in the render that says that move (render()).
+  let dropped: Queued | null = null;
+  const premove = new Premove(game, () => prefs.get().premove, (move) => (dropped = move));
+  // A click, Enter or Space on the reviewed board says why it takes no move, and, while the game goes on, how to get
+  // back to it. A game that is over has no move live either, nor one still shown under a new game's setup or invitation
+  // (those drop its end).
+  const goesOn = (v: View) => v.phase === "playing" || (v.phase === "alone" && !v.end);
+  const board = new Board(review, t, prefs, premove, () => review.reviewing() && announcer.say(fill(goesOn(game.view()) ? t.say_reviewLocked : t.say_reviewLockedOver, { at: reviewAt(review.ply()), back: t.backToLive })));
   play.append(top, board.element, bottom);
 
   const panel = el("div", "panel");
@@ -273,8 +280,11 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   let lastEnd = "";
   let lastInvitation = "";
   let lastAsk = "";
+  let lastStart = "";
   let seen: Seen | null = null;
   let shownPly = -1;
+  // The ply the review showed at the last render, or -1 when live.
+  let reviewedPly = -1;
   let openingFor: { record: GameHistory; at: number; opening: Opening | undefined } | null = null;
 
   function strip(node: HTMLElement, colour: "w" | "b", view: View, record: GameHistory, at: number): void {
@@ -371,6 +381,7 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     if (review.reviewing() || !prefs.get().premove) premove.clear();
     board.render(shown);
     board.element.classList.toggle("reviewing", review.reviewing());
+    board.name(review.reviewing() ? fill(t.boardReviewing, { board: t.board, at: reviewAt(at) }) : t.board);
     const down = board.orientation();
     strip(bottom, down, view, record, at);
     strip(top, down === "w" ? "b" : "w", view, record, at);
@@ -392,21 +403,29 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     // The contact's invitation takes the board's card place from the game-over card.
     const end = view.invitation ? undefined : view.end;
     const rematch = view.canRematch ? { reason: featureHint(view, "rematch", t) } : undefined;
+    const cardHadFocus = gameOver.element.contains(document.activeElement) || cards.setup.contains(document.activeElement) || cards.invitation.contains(document.activeElement);
     gameOver.render(end ? view : { ...view, end: undefined }, end ? `${view.plies}|${end.why}|${end.result}|${record.fens[1] ?? ""}` : "", boardHadFocus, rematch);
-    const cardHadFocus = cards.setup.contains(document.activeElement) || cards.invitation.contains(document.activeElement);
     cards.render(view);
-    // A card that hid under focus (Invite, Accept, Decline, or the contact's invitation replacing the panel) would drop
-    // it to the page: it goes to the invitation's first working button, else to the board.
+    // A card that hid under focus (Invite, Accept, Decline, the game-over card's Rematch or New game, or the contact's
+    // invitation taking a card's place) would drop it to the page: it goes to the invitation's first working button,
+    // else the new-game panel's, else to the board.
     const focused = document.activeElement;
     if (cardHadFocus && (!(focused instanceof HTMLElement) || focused === document.body || focused.closest("[hidden]") || (focused as HTMLButtonElement).disabled)) {
-      const next = cards.invitation.hidden ? null : cards.invitation.querySelector<HTMLButtonElement>("button:not([disabled])");
-      (next ?? board.element.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
+      const first = (card: HTMLElement) => (card.hidden ? null : card.querySelector<HTMLButtonElement>("button:not([disabled])"));
+      (first(cards.invitation) ?? first(cards.setup) ?? board.element.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
     }
     const line = standingText(view, t);
     standing.hidden = !line;
     standingWords.textContent = line?.text ?? "";
     details.hidden = !line?.details;
-    announce(view);
+    // One render's news is heard together: a review that ends ("Back to the game") first, then the game's (a new game's
+    // colour, a move, its end, the contact's draw offer), then a premove that move left illegal, which goes unplayed.
+    announcer.batch(() => {
+      announceReview(record, at);
+      announce(view);
+      if (dropped) announcer.say(fill(t.say_premoveDropped, { from: dropped.from, to: dropped.to }));
+      dropped = null;
+    });
     // Sounds: a change of the live game; else a step forward of the review (no end sound for that).
     const live = soundOf(seen, view);
     if (live) sounds.play(live);
@@ -416,6 +435,13 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   }
 
   function announce(view: View): void {
+    // A game that starts (or a game in progress that opens): its colour and whose move it is, shown only by the lines
+    // under the board and in the status, which have no role of their own.
+    const start = view.phase === "playing" && view.me ? view.me : "";
+    if (start && start !== lastStart) {
+      announcer.say(`${start === "w" ? t.youAreWhite : t.youAreBlack}. ${view.me === view.turn ? t.yourMove : t.theirMove}`);
+    }
+    lastStart = start;
     if (lastPlies >= 0 && view.plies === lastPlies + 1 && view.lastMove) {
       const who = view.phase === "alone" ? (view.lastMove.colour === "w" ? t.whiteName : t.blackName) : view.lastMove.colour === view.me ? t.you : (view.peerName ?? t.contact);
       announcer.say(sayMove(view.lastMove, who, view, t));
@@ -434,12 +460,33 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     lastAsk = ask;
   }
 
+  /** Where the review is, in words: "move 3 of 4", or "the starting position". */
+  function reviewAt(at: number): string {
+    return at ? fill(t.reviewAt, { n: at, total: game.view().plies }) : t.reviewStart;
+  }
+
+  /**
+   * Each step of the review is said, once: "Reviewing move 3 of 4, White: knight to f3"; and "Back to the game" when it
+   * ends. Not when focus is in the move list: the move focused there reads itself.
+   */
+  function announceReview(record: GameHistory, at: number): void {
+    const now = review.reviewing() ? at : -1;
+    if (now === reviewedPly) return;
+    const was = reviewedPly;
+    reviewedPly = now;
+    if (now < 0) return void (was >= 0 && announcer.say(t.say_live));
+    if (moves.element.contains(document.activeElement)) return;
+    const ply = record.plies[at - 1];
+    const words = fill(t.say_review, { at: reviewAt(at) });
+    announcer.say(ply ? `${words}, ${moveWords(ply, ply.colour === "w" ? t.whiteName : t.blackName, t, ply.check, ply.mate)}` : words);
+  }
+
   /** How the game ended, from this side: "You won: checkmate". */
   function endText(end: NonNullable<View["end"]>, view: View): string {
     const { result, why } = end;
     const head =
       result === "*" ? t.noResult : result === "1/2-1/2" ? t.drawn : view.me ? ((result === "1-0") === (view.me === "w") ? t.won : t.lost) : result === "1-0" ? t.whiteWins : t.blackWins;
-    return `${head}: ${t[`why_${why}`]}`;
+    return fill(t.ended, { head, why: t[`why_${why}`] });
   }
 
   function statusText(view: View): string {
@@ -591,7 +638,7 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
     const layout = wide ? "wide" : "narrow";
     if (app.dataset.layout !== layout) {
       app.dataset.layout = layout;
-      moves.render(game.record(), review.ply(), game.spent());
+      moves.render(game.record(), review.ply(), game.spent(), drawChip(game.view()));
     }
   }
   fit();

@@ -149,7 +149,8 @@ export type Notice =
   | "declined"
   | "clock-off"
   | "taken-back"
-  | "takeback-declined";
+  | "takeback-declined"
+  | "draw-declined";
 
 /** An invitation's terms, as the UI shows them. */
 export interface Terms {
@@ -229,6 +230,11 @@ export interface ControllerOptions {
   now?: () => number;
   /** How often our hello goes again while the contact's is awaited with the contact open; 0 never. */
   helloRetryMs?: number;
+  /**
+   * How long after a refused move, claim or sync (the contact still open) our state goes again by itself; 0 never. The
+   * page's tick() does it sooner in a timed game, but it runs only while a timed game goes on.
+   */
+  retryMs?: number;
   /** A monotonic clock in ms (performance.now): what the clocks time by within a run. `now` is the wall clock. */
   mono?: () => number;
   /** The features this side names (tests make a Chess 2.0.0 with none). */
@@ -240,6 +246,9 @@ const RESYNC_GAP_MS = 1000;
 /** At most one hello in answer a second, so a flood of hellos is not echoed. */
 const HELLO_ANSWER_GAP_MS = 1000;
 const HELLO_RETRY_MS = 3000;
+const RETRY_MS = 2000;
+/** How long after our move first went out an accept of the offer it cleared (dl) may still have crossed it. */
+const LAPSE_MS = 5000;
 
 const other = (c: Colour): Colour => (c === "w" ? "b" : "w");
 /** The colour that made ply index i (white makes the even ones). */
@@ -295,6 +304,20 @@ function endingOf(chess: Chess, plies: number, x: GameEnd | undefined): Ending |
   return boardEnding(chess, plies);
 }
 
+/**
+ * The verbose history of `chess` when it is `before`'s position with one more ply, else null. chess.js's history()
+ * takes back and replays every ply to name it (SAN and FEN each), so reading it whole at each move cost a long game
+ * its whole length per ply (about 100 ms at 1500 plies in Chromium); here only the new ply is taken back and played
+ * again. Every game starts from the initial position, so the move number and the turn give the ply count.
+ */
+function onePlyOn(chess: Chess, before: { fen: string; plies: number; moves: Move[] }): Move[] | null {
+  if ((chess.moveNumber() - 1) * 2 + (chess.turn() === "b" ? 1 : 0) !== before.plies + 1) return null;
+  const last = chess.undo();
+  if (!last) return null;
+  chess.move({ from: last.from, to: last.to, promotion: last.promotion });
+  return last.before === before.fen ? [...before.moves, last] : null;
+}
+
 function lastMoveOf(move: Move): LastMove {
   const { from, to, san, colour, piece, captured, promotion, castle } = plyOf(move);
   const out: LastMove = { from, to, san, colour, piece };
@@ -309,13 +332,18 @@ const isPrefix = (a: string[], b: string[]) => a.length <= b.length && a.every((
 /** Two ends say the same. */
 const sameEnd = (a: GameEnd, b: GameEnd) => a.why === b.why && ("by" in a ? a.by : undefined) === ("by" in b ? b.by : undefined);
 
-/** A game record with no draw offer standing. */
+/** A game record with no draw offer standing (nor one that lapsed with our move, `dl`). */
 function noOffer(game: SavedGame): SavedGame {
   const next = { ...game };
   delete next.d;
   delete next.dn;
+  delete next.dl;
+  delete next.dt;
   return next;
 }
+
+/** A game record with our lapsed offer (dl) gone: the contact showed it holds the move that cleared it. */
+const noLapse = (game: SavedGame): SavedGame => without(game, "dl", "dt");
 
 /** A timed game's k, one entry per ply (a ply with none counts as no time spent). */
 function alignedK(game: SavedGame): number[] {
@@ -379,6 +407,8 @@ export class ChessController {
   private choosing = false;
   /** The peer's game id when the two sides hold different games. */
   private stepPeerGame: string | null = null;
+  /** The games the toss of the game held now gave up (in memory): a sync about one of them is stale. */
+  private gaveUp: string[] = [];
   private chess = new Chess();
   /** Every task in order; held until `start` has read the saved game, so what arrives meanwhile waits for it. */
   private queue: Promise<void>;
@@ -386,7 +416,9 @@ export class ChessController {
   private lastResync = -Infinity;
   private lastHelloAnswer = -Infinity;
   private readonly helloRetryMs: number;
+  private readonly retryMs: number;
   private helloTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** An answer held back by the one-a-second limit: it goes when the second is up (one, however many came). */
   private answerTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<() => void>();
@@ -419,8 +451,6 @@ export class ChessController {
   private lastAckSent = -Infinity;
   /** The game the "clock looks off" notice was shown for: once per game. */
   private clockNoticed: string | null = null;
-  /** A move that crossed our claim at its ply: held, never applied, until the claimed side answers (C7). */
-  private pending: { n: number; m: string } | null = null;
   /** The contact's takeback ask, by the ply count it goes back to, waiting for this side's answer. */
   private peerAsk: number | null = null;
   /** One takeback ask and one draw offer per own move, and an ask declined here is not shown again: "g:tb:n" keys. */
@@ -429,6 +459,8 @@ export class ChessController {
   private offered = "";
   /** Our ask that lapsed as the contact's Chess closed: an accept of it that was already on its way still counts. */
   private lapsedAsk: { n: number; tb: number; plies: number } | null = null;
+  /** When an ask declined here was declined again (its decline lost in a session gap). */
+  private lastDeclineAgain = -Infinity;
   /** The last sync answered from onSync, and when: the same disagreement is answered at most once a second. */
   private lastSyncAnswer = { key: "", at: -Infinity };
   /** The takeback epoch whose lost accept we sent again, and when: ts moves once per epoch (C4). */
@@ -461,6 +493,7 @@ export class ChessController {
     this.own = options.features ?? OWN_FEATURES;
     this.negotiator = new Negotiator(this.own);
     this.helloRetryMs = options.helloRetryMs ?? HELLO_RETRY_MS;
+    this.retryMs = options.retryMs ?? RETRY_MS;
     this.queue = new Promise<void>((resolve) => (this.loaded = resolve));
     // Listening from the first moment: the broker hands over an event once, as it comes, and one that came while the
     // app was still loading (the contact opening Chess, their first seek) would be lost, leaving this side waiting.
@@ -505,6 +538,8 @@ export class ChessController {
   stop(): void {
     for (const off of this.unsubscribe.splice(0)) off();
     this.clearHelloTimers();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
   }
 
   /** Waits for every message received so far to be handled (for tests and for the UI after an action). */
@@ -529,7 +564,7 @@ export class ChessController {
     const fen = chess.fen();
     const cached = this.boardCache;
     if (cached && cached.chess === chess && cached.fen === fen) return cached;
-    const history = chess.history({ verbose: true });
+    const history = (cached?.chess === chess && onePlyOn(chess, cached)) || chess.history({ verbose: true });
     const last = history[history.length - 1];
     const plies = history.length;
     const fresh = { chess, fen, plies, moves: history, last: last ? lastMoveOf(last) : undefined, ending: boardEnding(chess, plies), inCheck: chess.inCheck(), targets: new Map() };
@@ -539,6 +574,25 @@ export class ChessController {
 
   private ended(): boolean {
     return Boolean(this.game && endingOf(this.chess, this.game.m.length, this.game.x));
+  }
+
+  /**
+   * Whether an answer naming ply count `n` (none in version 1, as in 1.0.2) is to our offer that our own next move, the
+   * last ply, cleared (`dl`): with a contact that names no takeback, that move clears it there too as it arrives, so the
+   * contact could answer only before it, and an accept ended the game at `dl` on its side. Only while it may have
+   * crossed the move: within LAPSE_MS of the move first going out (`dt`), and until a frame of the contact's shows it
+   * holds the move (noLapse). Not after an end off the board, nor when the move ended the game on the board (a mate):
+   * a move that ended the game is never dropped.
+   */
+  private lapsed(game: SavedGame, n: number | undefined): boolean {
+    if (game.dl === undefined || game.x || (n ?? game.dl) !== game.dl || game.m.length !== game.dl + 1) return false;
+    const since = game.dt === undefined ? -1 : this.now() - game.dt;
+    return since >= 0 && since <= LAPSE_MS && !boardEnding(this.chess, game.m.length);
+  }
+
+  /** A frame of the contact's names our move after `dl` as held: the offer that move cleared can no longer be answered. */
+  private heldLapse(game: SavedGame, plies: number): SavedGame {
+    return game.dl !== undefined && plies === game.dl + 1 && game.m.length === plies ? noLapse(game) : game;
   }
 
   /**
@@ -749,7 +803,10 @@ export class ChessController {
       await this.saveGame();
       this.changed();
       const sent = await this.send({ k: "move", g: game.g, n, m: uci, ...(t === undefined ? {} : { t }) });
-      if (sent) await this.plySent(false);
+      if (sent) {
+        await this.plySent(false);
+        await this.lapseSent();
+      }
       return true;
     });
   }
@@ -1090,6 +1147,8 @@ export class ChessController {
     this.heard = this.mono();
     if (!peer.open) {
       this.retry = false; // the contact's next open brings our state anyway
+      clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
       this.invitation = null; // it comes again with the contact's next open
       this.peerAsk = null; // so does a takeback ask
       this.negotiator.close();
@@ -1251,10 +1310,10 @@ export class ChessController {
     const game = this.game;
     // A repeat of a ply we hold: an honest resend, and a sign of life.
     if (n < game.m.length && game.m[n] === uci) return void (this.heard = this.mono());
-    // Our claim stands at this ply: the move that crossed it waits, unapplied, for the claimed side's answer (C7).
+    // Our claim stands at this ply: the move that crossed it stays unapplied, and goes with the claimed side's answer
+    // (C7: either answer ends the game at this ply).
     if (game.tc && game.fl === n && n === game.m.length && !game.x) {
       this.heard = this.mono();
-      this.pending = { n, m: uci };
       return;
     }
     const end = this.ended();
@@ -1277,7 +1336,7 @@ export class ChessController {
       const clock = this.contactPly(game, n, t, this.tsMono === undefined ? undefined : this.mono() - this.tsMono);
       if (!clock) {
         this.chess.undo();
-        return this.claim(n, { n, m: uci });
+        return this.claim(n);
       }
       next = this.myTurn(withClock(next, clock));
       // The ack goes before the save: it is what the contact times its own move by.
@@ -1326,7 +1385,9 @@ export class ChessController {
   /**
    * The game with `mover`'s ply played. A takeback asked lapses on any move. A draw offer stands through its own
    * side's move and lapses when the other side moves instead of answering (with a contact on 2.2.0 or later, which
-   * names "takeback"); with an older one, any move clears it, as in Chess 1.0.2.
+   * names "takeback"); with an older one, any move clears it, as in Chess 1.0.2. Our own offer cleared so by our own
+   * move is kept as `dl`, its ply count, until the next move: an accept of it that crossed this move still counts
+   * (lapsed), within the time from `dt`, set when the move first goes out (lapseSent).
    */
   private moved(game: SavedGame, mover: Colour, uci: string): SavedGame {
     // The contact's ask, not taken: never shown again, also if the frame came again.
@@ -1334,14 +1395,14 @@ export class ChessController {
     this.peerAsk = null;
     this.lapsedAsk = null;
     const offerer = game.d === "me" ? game.me : game.d === "peer" ? other(game.me) : undefined;
-    const next = without(game, "q");
-    return { ...(offerer === mover && this.has("takeback") ? next : noOffer(next)), m: [...game.m, uci] };
+    const out = { ...(offerer === mover && this.has("takeback") ? without(game, "q") : noOffer(without(game, "q"))), m: [...game.m, uci] };
+    if (offerer === mover && mover === game.me && !out.d) out.dl = game.m.length;
+    return out;
   }
 
-  /** Our claim on the contact's time at ply count n (C7): the crossing move, if any, waits for the answer. */
-  private async claim(n: number, pending?: { n: number; m: string }): Promise<void> {
+  /** Our claim on the contact's time at ply count n (C7): the crossing move, if any, stays unapplied. */
+  private async claim(n: number): Promise<void> {
     const game = this.game!;
-    if (pending) this.pending = pending;
     this.game = { ...without(game, "pc"), fl: n };
     await this.saveGame();
     this.changed();
@@ -1395,6 +1456,13 @@ export class ChessController {
       }
       if (!this.dealOf(v, sync, 1) && !this.dealOf(v, sync, 2)) return this.notice("bad-message");
       if (this.game && this.game.g === g) return this.notice("bad-message");
+      // A game the toss of the game we hold gave up, or our last finished one: the contact's sync crossed that toss (its
+      // opening after a reconnect went before our reveal reached it). Stale, not another history: never out of step.
+      // Our game goes, so a contact still on the old one catches up from it.
+      if (this.game && (this.gaveUp.includes(g) || this.prev?.g === g)) {
+        if (this.answerSync(this.game, moves.length, x)) await this.sendSync();
+        return;
+      }
       return this.outOfStep(g);
     }
     const game = this.game!;
@@ -1423,8 +1491,10 @@ export class ChessController {
       await this.send({ k: "takeback", g, n: game.m.length, o: "accept" });
       return this.sendSync(first);
     }
+    const wasStep = this.stepPeerGame === g;
     this.stepPeerGame = null;
-    let next = game;
+    // A sync with our move after `dl` in it: the contact holds that move, and the offer it cleared is done with.
+    let next = moves.length === game.m.length && isPrefix(moves, game.m) ? this.heldLapse(game, moves.length) : game;
     let dropped = false;
     const plusOne = moves.length === game.m.length + 1 && isPrefix(game.m, moves);
     if (plusOne && game.x && (!x || sameEnd(x, game.x))) {
@@ -1445,16 +1515,13 @@ export class ChessController {
       const chess = ok ? replay(moves) : null;
       if (!chess) return this.outOfStep(g);
       if (game.tc) {
-        // Our claim stands at this ply: the move waits for the answer, and the claim goes again (C7).
-        if (game.fl === n) {
-          this.pending = { n, m: extra };
-          return this.sendClaim(game, n);
-        }
+        // Our claim stands at this ply: the move stays unapplied, and the claim goes again (C7).
+        if (game.fl === n) return this.sendClaim(game, n);
         // Caught up from a sync (C9): its t is c[mover], bounded only by the latest ack before it (the move may have
         // been made while the link was down).
         const ack = this.lastAck?.n === n && this.tsMono !== undefined ? this.lastAck.at - this.tsMono : undefined;
         const clock = this.contactPly(game, n, sync.c?.[game.me === "w" ? 1 : 0], ack);
-        if (!clock) return this.claim(n, { n, m: extra });
+        if (!clock) return this.claim(n);
         next = this.myTurn(withClock(next, clock));
         adopted = true;
       }
@@ -1463,12 +1530,14 @@ export class ChessController {
     } else if (!isPrefix(moves, game.m)) {
       return this.outOfStep(g);
     }
-    if (x && !next.x) {
-      if (this.acceptEnd(next, x, moves.length)) {
-        next = { ...noOffer(next), x };
+    // The sender's resignation came first in its own frame, which names no ply: this sync says where it resigned.
+    const resigned = x?.why === "resign" && next.x !== undefined && sameEnd(x, next.x);
+    if (x && (!next.x || resigned)) {
+      if (resigned || this.acceptEnd(next, x, moves.length)) {
+        if (!resigned) next = { ...noOffer(next), x };
         // The sender resigned, aborted or accepted our draw one ply short of ours, and that ply is this side's own: a
-        // move made while the sender was away, or that crossed its abort or accept, which it never saw. The game ended
-        // before it, so it goes (also a mate), and both sides hold the same history.
+        // move made while the sender was away, or that crossed its resignation, abort or accept, which it never saw.
+        // The game ended before it, so it goes (also a mate), and both sides hold the same history.
         const last = game.m.length - 1;
         if ((x.why === "resign" || x.why === "aborted" || x.why === "agreed") && moves.length === last && last >= 0 && (last % 2 === 0) === (game.me === "w")) {
           const chess = replay(moves);
@@ -1480,6 +1549,11 @@ export class ChessController {
             dropped = true;
           }
         }
+      } else if (x.why === "agreed" && next.dl === moves.length && next.m.length === moves.length + 1) {
+        // An accept of our lapsed offer that may no longer have crossed our move (lapsed), or one our move ended the
+        // game on the board before: the move stands, and the two games differ (shown once, however many syncs say so).
+        if (wasStep) this.stepPeerGame = g;
+        else this.outOfStep(g);
       } else this.notice("bad-message");
     }
     // The sender's standing draw offer (version 2 only): made at this very ply, or one ply back when that ply is the
@@ -1489,7 +1563,6 @@ export class ChessController {
     if (!next.x && !next.d && d && d[0] === other(next.me) && moves.length === plies && (d[1] === plies || (d[1] === plies - 1 && plyBy(d[1]) === d[0] && this.has("takeback")))) {
       next = { ...next, d: "peer", dn: d[1] };
     }
-    if (next.x) this.pending = null;
     if (next.x && next.pc !== undefined) next = without(next, "pc");
     if (adopted) await this.sendAck(next);
     if (next !== game) {
@@ -1541,7 +1614,8 @@ export class ChessController {
       case "agreed":
         // Our offer stands (it lapses when the contact moves), on the board the sender holds; or the accept crossed our
         // next move, which the offer stood through: the sender holds the plies of the offer, ours has one more, our own.
-        return game.d === "me" && (plies === game.m.length || (plies === game.dn && game.m.length === plies + 1 && plyBy(plies) === game.me));
+        // With a contact that names no takeback, our move cleared the offer (dl), and the sender accepted before it.
+        return game.d === "me" ? plies === game.m.length || (plies === game.dn && game.m.length === plies + 1 && plyBy(plies) === game.me) : this.lapsed(game, plies);
       case "time":
         // The sender's own flag, on its own turn at that ply count (C6).
         return Boolean(game.tc) && this.negotiator.features.includes("clock") && x.by === sender && (plies % 2 === 0) === (sender === "w");
@@ -1572,12 +1646,20 @@ export class ChessController {
     if (option === "accept" && d === "me" && !this.game.x && n !== undefined && n === this.game.dn && plies === n + 1 && plyBy(n) === this.game.me) {
       return this.sendSync();
     }
-    if (this.ended()) return;
-    if (option === "offer") {
+    // With a contact that names no takeback, our own move cleared our offer, and the contact's answer crossed it: it
+    // could answer only before the move reached it. An accept ended the game at the offer's ply there: so here, the
+    // move goes, with its time. A decline changes nothing. A mate stands (lapsed): the two syncs then disagree.
+    if (option !== "offer" && this.lapsed(this.game, n)) {
+      if (option === "decline") return;
+      const m = this.game.m.slice(0, -1);
+      this.chess = replay(m)!;
+      this.game = { ...without(noOffer(this.game), "pc"), m, k: this.game.k?.slice(0, m.length), x: { why: "agreed" } };
+    } else if (this.ended()) return;
+    else if (option === "offer") {
       // An offer about another position is no offer.
       if (n !== undefined && n !== plies) return;
       // Both offered: that is a draw.
-      this.game = d === "me" ? { ...noOffer(this.game), x: { why: "agreed" } } : { ...this.game, d: "peer", dn: plies };
+      this.game = d === "me" ? { ...noOffer(this.game), x: { why: "agreed" } } : { ...this.heldLapse(this.game, plies), d: "peer", dn: plies };
     } else if (d !== "me") {
       return this.notice("bad-message");
     } else if (n !== undefined && n !== (this.game.dn ?? plies)) {
@@ -1587,6 +1669,7 @@ export class ChessController {
     }
     await this.saveGame();
     this.changed();
+    if (option === "decline") this.notice("draw-declined");
   }
 
   /**
@@ -1595,6 +1678,11 @@ export class ChessController {
    * changes nothing.
    */
   private async onAck(g: string, n: number): Promise<void> {
+    // The contact holds our move after `dl`: an accept of the offer it cleared can no longer have crossed it.
+    if (this.game?.g === g && !this.flip && this.heldLapse(this.game, n) !== this.game) {
+      this.game = this.heldLapse(this.game, n);
+      await this.saveGame();
+    }
     const game = this.game;
     if (!game?.tc || game.g !== g || n !== game.m.length || this.ended() || this.chess.turn() === game.me) return;
     const at = this.mono();
@@ -1643,7 +1731,6 @@ export class ChessController {
     this.heard = this.mono();
     if (by === sender) {
       if (n !== game.m.length || this.chess.turn() !== sender) return;
-      this.pending = null;
       this.game = { ...without(noOffer(game), "pc"), x: { why: "time", by: sender } };
       await this.saveGame();
       this.changed();
@@ -1673,7 +1760,6 @@ export class ChessController {
     if (!this.game || this.game.g !== g || n !== this.game.m.length || this.ended()) return;
     if (this.game.fl !== n) return this.notice("bad-message");
     this.heard = this.mono();
-    this.pending = null;
     this.game = { ...without(noOffer(this.game), "pc"), x: { why: "disputed" } };
     await this.saveGame();
     this.changed();
@@ -1690,7 +1776,15 @@ export class ChessController {
     const game = this.game;
     if (!game || game.g !== g || this.flip || this.ended() || !this.has("takeback")) return;
     if (option === "ask") {
-      if (h !== game.m.length || n !== lastPlyOf(other(game.me), game.m.length) || this.refused === this.key(game, n)) return;
+      if (h !== game.m.length || n !== lastPlyOf(other(game.me), game.m.length)) return;
+      // Declined here already: the contact still holds it, so our decline never got there (a session gap). The asker
+      // sends its ask again as the session comes back; the decline goes again (at most once a second, so a flood of
+      // asks is not echoed), and the ask is not shown.
+      if (this.refused === this.key(game, n)) {
+        if (this.now() - this.lastDeclineAgain < RESYNC_GAP_MS) return;
+        this.lastDeclineAgain = this.now();
+        return void (await this.send({ k: "takeback", g, n, o: "decline" }));
+      }
       this.heard = this.mono();
       if (game.q !== undefined) {
         if (game.q < n) return;
@@ -1727,7 +1821,6 @@ export class ChessController {
     this.chess = replay(next.m) ?? new Chess();
     this.peerAsk = null;
     this.lapsedAsk = null;
-    this.pending = null;
     this.turnStart = this.tsMono = undefined;
     this.lastAck = null;
     this.heard = this.mono();
@@ -1907,8 +2000,12 @@ export class ChessController {
     this.game = game.tc ? { ...game, k: [] } : game;
     this.turnStart = this.tsMono = undefined;
     this.samples = [];
-    this.lastAck = this.pending = null;
+    this.lastAck = null;
+    // A takeback ask is for the game it was made in: one left unanswered as that game ended goes with it.
+    this.peerAsk = null;
+    this.lapsedAsk = null;
     this.heard = this.mono();
+    this.gaveUp = this.flip?.a ?? [];
     this.flip = null;
     this.invitation = null;
     this.choosing = false;
@@ -1941,7 +2038,21 @@ export class ChessController {
       // Both clocks after the last ply (C9): after a missed ply, c[mover] is that move's t.
       if (game.tc) message.c = clocksAfter(game.tc, alignedK(game));
     }
-    if (await this.send(message)) await this.plySent(again);
+    if (await this.send(message)) {
+      await this.plySent(again);
+      await this.lapseSent();
+    }
+  }
+
+  /**
+   * A frame carrying our move after `dl` went out, to the contact open: an accept that crossed it may come from now on,
+   * for LAPSE_MS (lapsed). Set the first time only, and saved with the game, so a reload or a sync again moves nothing.
+   */
+  private async lapseSent(): Promise<void> {
+    const game = this.game;
+    if (!game || game.dl === undefined || game.dt !== undefined || game.x || game.m.length !== game.dl + 1) return;
+    this.game = { ...game, dt: this.now() };
+    await this.saveGame();
   }
 
   /**
@@ -1977,9 +2088,29 @@ export class ChessController {
       // The peer closed or the chat dropped: the sync on its next open carries this. A lost ack says nothing. Refused
       // with the contact still open (a held session), our state goes again from tick().
       if (message.k !== "ack" && !this.quiet) this.notice("send-failed");
-      if (this.peerOpen && ["move", "flag", "dispute", "sync"].includes(message.k)) this.retry = true;
+      if (this.peerOpen && ["move", "flag", "dispute", "sync"].includes(message.k)) {
+        this.retry = true;
+        this.scheduleRetry();
+      }
       return false;
     }
+  }
+
+  /**
+   * Our state goes again a moment after a refused frame, also when no tick() runs: an untimed game, or a move that
+   * ended the game. Without it the contact, still open, would wait for that move until one of us opened Chess again.
+   */
+  private scheduleRetry(): void {
+    if (this.retryTimer || this.retryMs <= 0) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      void this.enqueue(async () => {
+        if (!this.retry || !this.peerOpen) return;
+        this.retry = false;
+        if (!(await this.resync(true))) this.retry = true;
+        if (this.retry) this.scheduleRetry();
+      });
+    }, this.retryMs);
   }
 
   private async saveGame(): Promise<void> {

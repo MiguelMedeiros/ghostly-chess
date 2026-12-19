@@ -51,11 +51,13 @@ describe("PGN", () => {
     expect(pgnOfGame(game(undefined))).toContain('[White "?"]\n[Black "?"]');
   });
 
-  it("wraps the movetext at 80 columns without breaking a token", () => {
+  it("wraps the movetext in lines under 80 characters without breaking a token", () => {
     const tokens = Array.from({ length: 60 }, (_, i) => (i % 3 === 0 ? `${i / 3 + 1}.` : "Nxf7+"));
     const text = wrap(tokens);
-    expect(text.split("\n").every((line) => line.length <= 80)).toBe(true);
+    expect(text.split("\n").every((line) => line.length < 80)).toBe(true);
     expect(text.split(/\s+/)).toEqual(tokens);
+    // Nine tokens of 8 make a line of exactly 80: the ninth goes to the next line (the standard's section 8.2.2.3).
+    expect(wrap(Array.from({ length: 9 }, () => "abcdefgh")).split("\n").map((line) => line.length)).toEqual([71, 8]);
   });
 
   it("dates a game from its start date, and a game migrated from 1.0.2 '????.??.??'", async () => {
@@ -69,8 +71,8 @@ describe("PGN", () => {
     const bob = new ChessController(b, { now: () => at });
     await ana.start();
     await bob.start();
-    await new Promise((r) => setTimeout(r, 20));
-    await Promise.all([ana.settled(), bob.settled()]);
+    // Until the toss's frames are all in, not a fixed 20 ms: on a busy machine the toss takes longer.
+    await settle({ broker: a, game: ana }, { broker: b, game: bob });
     expect(ana.startDate()).toBe("2026.10.08");
     expect((JSON.parse(a.stored.get("game")!) as SavedGame).sd).toBe("2026.10.08");
     expect(tags(pgnOfGame(ana)).Date).toBe("2026.10.08");
