@@ -80,10 +80,10 @@ import { commitment, cryptoRandom, deal, deal2, newSalt, type Random } from "./t
 export type { SavedFlip, SavedGame, SavedPrev };
 
 /**
- * The features this build implements and names in its hello. The protocol knows five (FEATURE_NAMES); a build names
+ * The features this build implements and names in its hello. The protocol knows six (FEATURE_NAMES); a build names
  * only what it does, so a later Chess never sends this one a clock or a takeback it cannot run.
  */
-export const OWN_FEATURES: readonly Feature[] = ["clock", "takeback", "rematch", "abort", "names"];
+export const OWN_FEATURES: readonly Feature[] = ["clock", "takeback", "rematch", "abort", "names", "withdraw"];
 
 /**
  * A value as the broker takes it: strict JSON, made by a round trip through JSON. The broker refuses a value with an
@@ -207,6 +207,8 @@ export interface View {
   takeback?: "me" | "peer";
   /** This side may ask to take back its last move now (both named "takeback"; one ask per own move). */
   canTakeback?: boolean;
+  /** Our takeback ask waits and may be taken back (both named "withdraw"). */
+  canWithdraw?: boolean;
   /** Abort replaces Resign: before ply 2, both sides named "abort". */
   canAbort?: boolean;
   /** The game is over and is this side's last one: a rematch may be asked (it needs "rematch" named by both). */
@@ -459,6 +461,16 @@ export class ChessController {
   private offered = "";
   /** Our ask that lapsed as the contact's Chess closed: an accept of it that was already on its way still counts. */
   private lapsedAsk: { n: number; tb: number; plies: number } | null = null;
+  /**
+   * Our ask that we took back: an accept that crossed the withdraw still wins, also after a move of ours made since
+   * (that move is dropped with the plies taken back). Gone with the contact's next move, which no accept precedes.
+   */
+  private withdrawn: { n: number; tb: number } | null = null;
+  /**
+   * The contact's ask we accepted: the key of the game it left, and the plies we held before. A move the asker made
+   * after withdrawing it, as our accept crossed the withdraw, is no fault, and its sync may hold that one ply more.
+   */
+  private accepted = { key: "", plies: 0 };
   /** When an ask declined here was declined again (its decline lost in a session gap). */
   private lastDeclineAgain = -Infinity;
   /** The last sync answered from onSync, and when: the same disagreement is answered at most once a second. */
@@ -598,6 +610,7 @@ export class ChessController {
   /**
    * Our takeback ask (q) waits for its answer. Meanwhile this side neither moves, resigns, aborts, flags itself nor
    * answers a draw: any of them could cross the contact's accept, and the two sides would hold different histories.
+   * With a contact that names "withdraw", this side may take the ask back instead (withdrawTakeback).
    */
   private asking(): boolean {
     return this.game?.q !== undefined && !this.ended();
@@ -662,6 +675,7 @@ export class ChessController {
       else if (this.peerAsk !== null) view.takeback = "peer";
       const back = lastPlyOf(game.me, plies);
       view.canTakeback = free && back >= 0 && !view.takeback && this.has("takeback") && this.asked !== this.key(game, back);
+      if (game.q !== undefined && free && this.has("withdraw")) view.canWithdraw = true;
       view.canAbort = plies < 2 && this.has("abort");
       view.canPremove = !end && me !== turn && !view.claiming;
     }
@@ -856,9 +870,27 @@ export class ChessController {
       this.asked = this.key(game, n);
       this.game = { ...game, q: n };
       this.lapsedAsk = null;
+      this.withdrawn = null;
       await this.saveGame();
       this.changed();
       await this.send({ k: "takeback", g: game.g, n, o: "ask", h: game.m.length });
+    });
+  }
+
+  /**
+   * Takes our waiting takeback ask back (both named "withdraw"), so a contact that leaves it unanswered cannot hold
+   * this side still while its clock runs. Play goes on at once; an accept that crossed the withdraw still wins.
+   */
+  withdrawTakeback(): Promise<void> {
+    return this.enqueue(async () => {
+      const game = this.game;
+      if (!game || !this.view().canWithdraw) return;
+      const n = game.q!;
+      this.withdrawn = { n, tb: game.tb ?? 0 };
+      this.game = without(game, "q");
+      await this.saveGame();
+      this.changed();
+      await this.send({ k: "takeback", g: game.g, n, o: "withdraw" });
     });
   }
 
@@ -869,8 +901,10 @@ export class ChessController {
       const n = this.peerAsk;
       if (!game || n === null || this.view().phase !== "playing" || this.claiming()) return;
       this.peerAsk = null;
-      if (accept) await this.takeBack(n);
-      else {
+      if (accept) {
+        await this.takeBack(n);
+        this.accepted = { key: this.key(this.game!, n), plies: game.m.length };
+      } else {
         this.refused = this.key(game, n);
         this.changed();
       }
@@ -1315,8 +1349,9 @@ export class ChessController {
     }
     const end = this.ended();
     if (end || n !== game.m.length || this.chess.turn() !== other(game.me)) {
-      // A move that crossed our resignation or abort is no fault of the contact's: our sync tells it.
-      if (!game.x) this.notice("invalid-move");
+      // A move that crossed our resignation or abort is no fault of the contact's: our sync tells it. Nor is one the
+      // contact made after withdrawing the ask our accept crossed: our sync takes it back there.
+      if (!game.x && n !== this.crossedMove(game)) this.notice("invalid-move");
       return void (await this.resync());
     }
     try {
@@ -1391,6 +1426,8 @@ export class ChessController {
     if (this.peerAsk !== null) this.refused = this.key(game, this.peerAsk);
     this.peerAsk = null;
     this.lapsedAsk = null;
+    // The contact moved, so it did not accept our withdrawn ask: none can come for it now.
+    if (mover !== game.me) this.withdrawn = null;
     const offerer = game.d === "me" ? game.me : game.d === "peer" ? other(game.me) : undefined;
     const out = { ...(offerer === mover && this.has("takeback") ? without(game, "q") : noOffer(without(game, "q"))), m: [...game.m, uci] };
     if (offerer === mover && mover === game.me && !out.d) out.dl = game.m.length;
@@ -1469,8 +1506,9 @@ export class ChessController {
     const tb = sync.tb ?? 0;
     const ours = game.tb ?? 0;
     if (tb > ours) {
-      // A takeback accepted whose accept never reached us: taken only when it is the one we asked for (q), still pending.
-      if (tb !== ours + 1 || !this.holdsAsk(game, moves.length) || !isPrefix(moves, game.m) || game.x) return this.outOfStep(g);
+      // A takeback accepted whose accept never reached us: taken only when it is the one we asked for (q), still pending,
+      // or the one we withdrew as the accept crossed it.
+      if (tb !== ours + 1 || !(this.holdsAsk(game, moves.length) || this.crossedWithdraw(game, moves.length)) || !isPrefix(moves, game.m) || game.x) return this.outOfStep(g);
       await this.takeBack(moves.length);
       return this.onSync(v, sync);
     }
@@ -1478,9 +1516,9 @@ export class ChessController {
       // The asker missed our accept (it closed): its history still has the plies taken back. The accept goes again,
       // with our sync, at most once a second, and our ply's bound moves to this send (C4) only the first time in this
       // epoch, so a sync replayed again and again cannot hold our view of the asker's clock. Anything else is another
-      // history.
+      // history. An asker that withdrew as our accept crossed it may hold one move of its own more.
       const extra = moves.length - game.m.length;
-      if (tb !== ours - 1 || extra < 1 || extra > 2 || !isPrefix(game.m, moves)) return this.outOfStep(g);
+      if (tb !== ours - 1 || extra < 1 || extra > Math.max(2, this.crossedMove(game) + 1 - game.m.length) || !isPrefix(game.m, moves)) return this.outOfStep(g);
       const first = this.tbAnswer.tb !== ours;
       if (!first) this.heard = heardBefore;
       if (this.now() - this.tbAnswer.at < RESYNC_GAP_MS) return;
@@ -1791,6 +1829,15 @@ export class ChessController {
       this.peerAsk = n;
       return this.changed();
     }
+    if (option === "withdraw") {
+      // The contact took its ask back before we answered it. One we accepted already is not ours to drop: our accept
+      // reaches the contact, which takes it (it wins the crossing).
+      if (this.peerAsk !== n) return;
+      this.heard = this.mono();
+      this.peerAsk = null;
+      return this.changed();
+    }
+    if (option === "accept" && this.crossedWithdraw(game, n)) return this.takeBack(n);
     if (!this.holdsAsk(game, n)) return;
     this.heard = this.mono();
     if (option === "accept") return this.takeBack(n);
@@ -1808,6 +1855,24 @@ export class ChessController {
   }
 
   /**
+   * An accept back to n plies that crossed our withdraw of that ask: it wins, so both sides keep one history. A move of
+   * ours made since the withdraw goes with the plies taken back; the contact's next move would have shown it declined.
+   */
+  private crossedWithdraw(game: SavedGame, n: number): boolean {
+    const w = this.withdrawn;
+    return Boolean(w && w.n === n && w.tb === (game.tb ?? 0) && game.m.length > n && !game.x);
+  }
+
+  /**
+   * The ply number of a move the contact could have made after withdrawing the ask we accepted, as our accept crossed
+   * the withdraw: its next ply after the plies we held, when that was its turn (a two-ply ask). -1 otherwise.
+   */
+  private crossedMove(game: SavedGame): number {
+    const { key, plies } = this.accepted;
+    return this.has("withdraw") && key === this.key(game, game.m.length) && plyBy(plies) !== game.me ? plies : -1;
+  }
+
+  /**
    * A takeback accepted, here or by the contact: both cut the moves back to n plies and restore both clocks from k.
    * The epoch tb goes up by one. The asker is to move: its turn starts now (tw); the other side's bound on it starts
    * at its accept (ts, C4, set as the accept goes). A clamp on a ply taken back goes with it (ko, C5).
@@ -1818,6 +1883,7 @@ export class ChessController {
     this.chess = replay(next.m) ?? new Chess();
     this.peerAsk = null;
     this.lapsedAsk = null;
+    this.withdrawn = null;
     this.turnStart = this.tsMono = undefined;
     this.lastAck = null;
     this.heard = this.mono();
@@ -1990,6 +2056,7 @@ export class ChessController {
     // A takeback ask is for the game it was made in: one left unanswered as that game ended goes with it.
     this.peerAsk = null;
     this.lapsedAsk = null;
+    this.withdrawn = null;
     this.heard = this.mono();
     this.gaveUp = this.flip?.a ?? [];
     this.flip = null;

@@ -5,7 +5,7 @@
 // picker's keys and focus, the move list's and review bar's focus, the strips, the standing line, the layout's sums,
 // the controls, the page's keys, the notices, and what a page leaves running once it is gone.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { View } from "../src/game.ts";
+import { ChessController, type View } from "../src/game.ts";
 import { createGameOver, fill, takenNode } from "../src/panel.ts";
 import { PrefsStore } from "../src/prefs.ts";
 import type { AudioContextLike, SoundName } from "../src/sound.ts";
@@ -542,8 +542,36 @@ describe("the controls", () => {
     expect(w.querySelector(".actions .draw-btn")!.textContent).toBe(en.youOfferedDraw);
   });
 
-  it("turn off the answer to the contact's draw offer while this side's takeback ask waits", async () => {
+  it("show this side's waiting takeback ask, with Cancel, before the contact's draw offer it can't answer meanwhile", async () => {
     const sides = await startChat();
+    await play(sides, "e2e4", "e7e5");
+    const w = page(sides.white);
+    await sides.black.game.offerDraw();
+    await settle(sides.white, sides.black);
+    await sides.white.game.takeback();
+    await settle(sides.white, sides.black);
+    expect(w.querySelector(".offer-card .offer")!.textContent).toBe(en.takebackAsked);
+    w.querySelector<HTMLButtonElement>(".offer-card .withdraw-btn")!.click();
+    await settle(sides.white, sides.black);
+    // The ask taken back, the draw offer is there again, and may be answered.
+    expect(w.querySelector(".offer-card .offer")!.textContent).toBe(en.peerOffersDraw);
+    const answers = [...w.querySelectorAll<HTMLButtonElement>(".offer-card button")];
+    expect(answers).toHaveLength(2);
+    expect(answers.every((b) => !b.disabled)).toBe(true);
+  });
+
+  it("turn off the answer to the contact's draw offer while this side's ask waits with a contact that can't take a withdraw", async () => {
+    const [a, b] = chatPair();
+    const ana = await open(a);
+    b.launch();
+    const bob: Side = { broker: b, game: new ChessController(b, { features: ["clock", "takeback", "rematch", "abort", "names"] }), notices: [], prefs: new PrefsStore(b) };
+    await bob.game.start();
+    await settle(ana, bob);
+    await ana.game.invite();
+    await settle(ana, bob);
+    await bob.game.acceptInvitation();
+    await settle(ana, bob);
+    const sides = { white: ana.game.view().me === "w" ? ana : bob, black: ana.game.view().me === "w" ? bob : ana };
     await play(sides, "e2e4", "e7e5");
     const w = page(sides.white);
     await sides.black.game.offerDraw();
@@ -552,7 +580,7 @@ describe("the controls", () => {
     await settle(sides.white, sides.black);
     const answers = [...w.querySelectorAll<HTMLButtonElement>(".offer-card button")];
     expect(answers).toHaveLength(2);
-    expect(answers.every((b) => b.disabled)).toBe(true);
+    expect(answers.every((x) => x.disabled)).toBe(true);
   });
 
   it("show the contact's takeback ask before its draw offer when both stand", async () => {

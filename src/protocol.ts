@@ -20,8 +20,8 @@
  *   dispute  {g, n}                the claimed side's clock disagrees with the claim at n
  *   sync     {g, s, m, x?, tc?, r?, c?, tb?, d?}  plus the terms, both clocks, the takeback epoch and the standing draw offer
  *   draw     {g, o, n}             n = the ply count the offer stands for
- *   takeback {g, n, o, h?}         o = "ask", "accept" or "decline"; n = the ply count after the undo; an ask's h = the
- *                                  plies the asker held when it asked
+ *   takeback {g, n, o, h?}         o = "ask", "accept", "decline" or "withdraw" (the asker takes its ask back); n = the
+ *                                  ply count after the undo; an ask's h = the plies the asker held when it asked
  * and three ends: {why: "time", by}, {why: "aborted"} and {why: "disputed"}.
  *
  * Everything from the peer is untrusted: parseMessage checks the size first, then every field's type, shape and
@@ -49,7 +49,7 @@ export const MAX_PLIES = 2000;
 /** Game ids a seek may give up: the sender's current game and the one the peer showed it. */
 export const MAX_ABANDON = 2;
 /** The features a hello may name. What a side does with the other's frames is gated by the features both name. */
-export const FEATURE_NAMES = ["clock", "takeback", "rematch", "abort", "names"] as const;
+export const FEATURE_NAMES = ["clock", "takeback", "rematch", "abort", "names", "withdraw"] as const;
 export type Feature = (typeof FEATURE_NAMES)[number];
 /** Bounds of a hello's feature list: names a later version adds are kept, within these. */
 export const MAX_FEATURES = 16;
@@ -70,7 +70,7 @@ export type TimeControl = [number, number];
 /** How a game ended other than on the board. Version 1 has only resign and agreed. */
 export type GameEnd = { why: "resign"; by: Colour } | { why: "agreed" } | { why: "time"; by: Colour } | { why: "aborted" } | { why: "disputed" };
 export type DrawOption = "offer" | "accept" | "decline";
-export type TakebackOption = "ask" | "accept" | "decline";
+export type TakebackOption = "ask" | "accept" | "decline" | "withdraw";
 
 export type Message =
   | { k: "hello"; pv: number; f: string[]; n?: string; re?: 1 }
@@ -412,7 +412,7 @@ function parseV2(v: Record<string, unknown>): Message | null {
       return { ...base, n: v.n };
     }
     case "takeback":
-      if (!isGame(v.g) || !isInt(v.n, 0, MAX_PLIES - 1) || (v.o !== "ask" && v.o !== "accept" && v.o !== "decline")) return null;
+      if (!isGame(v.g) || !isInt(v.n, 0, MAX_PLIES - 1) || (v.o !== "ask" && v.o !== "accept" && v.o !== "decline" && v.o !== "withdraw")) return null;
       // An ask names the plies its sender held (h), so a stale ask is never read as a newer one with the same n.
       if (v.o === "ask") return isInt(v.h, 1, MAX_PLIES) ? { k: "takeback", g: v.g, n: v.n, o: v.o, h: v.h } : null;
       return { k: "takeback", g: v.g, n: v.n, o: v.o };
