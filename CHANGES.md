@@ -4,59 +4,7 @@ What each published version of Chess changed, newest first. A version is publish
 `app.ghostlyapp`, is committed here and the [Ghostly store](https://github.com/MiguelMedeiros/ghostly-store) lists it
 ([docs/PUBLISHING.md](docs/PUBLISHING.md)). `sequence` is the number Ghostly orders versions by.
 
-## Unreleased
-
-- A screen reader hears the contact's move when a premove answers it: "Your contact: pawn to e5" and then "You: knight
-  to f3", where the premove's move used to replace the contact's before it could be read. A premove that the
-  contact's move leaves illegal is said with that move ("Premove cancelled: d1 to d3 is not legal now"), in all 8
-  languages; before, only its squares' marks went away while the clock ran.
-- The board's coordinates (a to h, 1 to 8) can be read on every square. Each sat in the other square colour, at 2 to
-  3:1 against its square on every board, and nearly vanished on a square of the last move or the picked piece (1.3 to
-  1.6:1: after castling short, the "e" and "g" under the king and rook). Now each sits on a small chip of its own in
-  the board's colours, at 5.6:1 or more whatever the square under it shows.
-- Keyboard focus stays in Chess when the game-over card goes away. Before, Rematch, New game, or your contact's
-  rematch taking the card's place sent focus back to the top of the page, so a keyboard or screen reader user had to
-  find the board again. Now it goes to the invitation's Accept, the new-game panel, or the board.
-- When Ghostly cannot give Chess its saved game or the chat's details at start, the page says "Chess could not open"
-  and "Close Chess and open it again.", in all 8 languages, with the client's code behind the ⓘ. Before, the board
-  gave way to one English word, "failed", or the page stayed blank. The ⓘ is named "Details" for a screen reader,
-  and the page follows the device's dark mode when Ghostly could not say which theme to use (it was always light).
-- A long timed game stays as quick as a short one. Each move and each review step used to take longer as the game
-  went on, since the move list worked out every move's time from scratch: at move 150 a step took three times as long
-  as at the start (13 ms instead of 4 ms on a computer, several times that on a phone).
-- In a short window with the moves beside the board, such as a phone on its side, no control is drawn under another
-  any more. Before, your contact's draw offer or takeback ask covered the Sounds, Flip board and Settings buttons, and in
-  French, Spanish, Portuguese and Italian Resign went below the page (at 480x320, the tools sat under Take back even
-  with no offer). Now the move list gives way, down to one row, and while your contact's takeback ask stands (its
-  words take two lines) the opening's name too.
-- A move the chat could not send while your contact still had Chess open goes again by itself a moment later. Before,
-  it went again only in a timed game still going on: in an untimed game, or with a move that ended the game (a mate),
-  your contact waited for it until one of you opened Chess again.
-- What happens at once is heard together: a screen reader's line no longer replaces the news said just before it. A
-  rematch the contact accepts while you review the old game says "Back to the game" and then your colour and whose
-  move it is; before, only "Back to the game" was left. A game that opens with the contact's draw offer (or takeback
-  ask) standing says your colour and turn, then the offer, and a mating move is read before the game's end.
-- A game that starts is spoken: a screen reader says the colour you play and whose move it is ("You play white. Your
-  move"), at a first game, a rematch and when a game in progress opens. Before, nothing was said, so a player who got
-  white waited for a move that was theirs to make. In all 8 languages.
-- Reviewing the game is spoken. Each step of the review (‹ › « », the arrow, Page and Home/End keys) is read
-  ("Reviewing move 3 of 4, White: knight to f3"), and its end too ("Back to the game"). The board's name says that it
-  shows a past position ("Chessboard, reviewing move 3 of 4"). Enter, Space or a click on the reviewed board says
-  why no move is made there and, while the game goes on, how to get back to it. A king in check has "in check" in
-  its square's name, not only its red glow. In all 8 languages.
-- On a phone, a tap on the pawn and a tap on the last rank open the promotion picker, and it stays open. Before, the
-  second tap also picked the queen, which opens right under the finger, so a pawn moved with taps always became a queen.
-- With a contact on Chess 1.0.2 (or a build without takebacks, such as 2.0 or 2.1), a draw they accept as you make
-  your next move now ends the game agreed on both sides, at the move you offered on: your move is taken back. Before,
-  they saw the draw, and you kept playing with "bad message" notices, also after a reconnect. Only an accept that can
-  have crossed your move counts (a few seconds, and only until their side shows it has the move), and a move that
-  ended the game, such as a mate, is never taken back: then the two games differ. A draw they decline that
-  way no longer shows a notice. When they offer and you accept as they move, the two games still end apart: only their
-  side can take that move back.
-- A new game invited right after a resignation, while the connection comes back, now starts in step on both sides.
-  Before, the inviter could read "Your games differ. Start a new one?" on the new game while the contact was playing
-  it: a late sync of the game just given up was taken as the contact's current game. Such a sync is now answered with
-  the new game, also after a reload.
+Changes merged but not published yet sit in [changes/](changes/), one file per pull request; a release folds them in here.
 
 ## 2.3.1 (sequence 5)
 
