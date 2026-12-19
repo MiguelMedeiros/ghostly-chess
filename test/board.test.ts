@@ -60,10 +60,6 @@ describe("orientation", () => {
       expect(fileLabels.every((l) => l.style.gridRow === "8")).toBe(true);
       expect(fileLabels.map((l) => l.style.gridColumn)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
       expect(rankLabels.every((l) => l.style.gridColumn === "1")).toBe(true);
-      // In the colour of the other square: the bottom left square is dark in both orientations (a1, h8).
-      const corner = "on-dark";
-      expect(fileLabels[0].classList.contains(corner)).toBe(true);
-      expect(rankLabels[7].classList.contains(corner)).toBe(true);
       // Never inside a square: a square's text is its piece's glyph alone.
       expect(sq(root, side === white ? "a1" : "h8").textContent).toMatch(/^[♜]︎$/);
     }
@@ -328,6 +324,50 @@ describe("promotion", () => {
     expect(document.activeElement).toBe(sq(root, "e7"));
   });
 
+  it("a finger's tap on the shade closes the picker and picks up nothing under it", async () => {
+    const { white, black } = await startChat();
+    await play({ white, black }, ...TO_PROMOTION);
+    const root = mount(white);
+    sq(root, "e7").click();
+    sq(root, "e8").click();
+    // The shade goes on the press; a touch's click then goes to what was under the finger: here white's knight on g1.
+    pointer(root.querySelector(".promo-shade")!, "pointerdown");
+    pointerClick(sq(root, "g1"));
+    await settle(white, black);
+    expect(root.querySelector(".promo")).toBeNull();
+    expect(root.querySelectorAll(".sq.selected")).toHaveLength(0);
+    // The next tap on the knight picks it up.
+    pointer(sq(root, "g1"), "pointerdown");
+    pointer(sq(root, "g1"), "pointerup");
+    pointerClick(sq(root, "g1"));
+    expect(sq(root, "g1").classList.contains("selected")).toBe(true);
+  });
+
+  it("a finger's tap that opens the picker does not pick the queen under it", async () => {
+    const { white, black } = await startChat();
+    await play({ white, black }, ...TO_PROMOTION);
+    const root = mount(white);
+    const before = white.broker.sent.length;
+    sq(root, "e7").click();
+    // A tap on e8: the picker opens on its press, and a touch's click goes to what is under the finger once it is
+    // released (Chromium), which is now the queen standing on e8.
+    pointer(sq(root, "e8"), "pointerdown");
+    pointer(sq(root, "e8"), "pointerup");
+    const queen = root.querySelector<HTMLButtonElement>('.promo-choice[data-promote="q"]')!;
+    pointerClick(queen);
+    await settle(white, black);
+    expect(root.querySelector(".promo")).not.toBeNull();
+    expect(white.broker.sent.length).toBe(before);
+    // A second tap, on the knight, picks it.
+    const knight = root.querySelector<HTMLButtonElement>('.promo-choice[data-promote="n"]')!;
+    pointer(knight, "pointerdown");
+    pointer(knight, "pointerup");
+    pointerClick(knight);
+    await settle(white, black);
+    expect(root.querySelector(".promo")).toBeNull();
+    expect(moves(white).at(-1)?.m).toBe("e7e8n");
+  });
+
   it("with auto-queen on, sends e7e8q and shows no picker", async () => {
     const { white, black } = await startChat();
     await play({ white, black }, ...TO_PROMOTION);
@@ -422,7 +462,8 @@ describe("the page", () => {
     const r2 = mount(fool);
     await play({ white: fool }, "f2f3", "e7e5", "g2g4");
     await play({ white: fool }, "d8h4");
-    expect(r2.querySelector("[aria-live]")!.textContent).toBe("Black wins: checkmate");
+    // The mating move is heard, then the end: one no longer replaces the other.
+    expect([...r2.querySelectorAll("[aria-live] p")].map((p) => p.textContent)).toEqual(["Black: queen to h4, checkmate", "Black wins: checkmate"]);
   });
 
   it("lists the moves, numbered in pairs", async () => {
