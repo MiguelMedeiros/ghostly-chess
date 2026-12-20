@@ -175,7 +175,8 @@ const visible = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text);
 /**
  * A cleaned name in at most `max` code points: the name itself when it fits; else the words that fit in max - 1, cut
  * before a space or a hyphen, and "…", so a long name reads as shortened rather than misspelt. When that would keep
- * less than half (one long word, Chinese or Japanese written without spaces), it is cut between two characters as
+ * less than half once the spaces and dashes in front of the "…" are gone (one long word, Chinese or Japanese written
+ * without spaces, a run of dashes), it is cut between two characters as
  * the person sees them (Intl.Segmenter's graphemes where the browser has it), never inside a surrogate pair, an
  * accent or a flag. Running it again on its own result changes nothing, so the name is the same on both sides.
  */
@@ -185,10 +186,12 @@ function fitName(clean: string, max: number): string {
   const room = max - 1;
   let at = room;
   while (at > 0 && points[at] !== " " && points[at] !== "-") at--;
-  let head = "";
   // Before a word, the spaces and dashes between it and the last word kept go too ("Souza - Team" ends "Souza…").
-  if (at >= room / 2) head = points.slice(0, at).join("").replace(/[\s\p{Pd}]+$/u, "");
-  else {
+  let head = at >= room / 2 ? points.slice(0, at).join("").replace(/[\s\p{Pd}]+$/u, "") : "";
+  // Half is checked after that trim, which can leave far less ("Ana -------- Word") or nothing to see (a run of
+  // dashes): then the cut goes between two characters instead.
+  if ([...head].length < room / 2 || !visible(head)) {
+    head = "";
     let used = 0;
     const segments: Iterable<string> = typeof Intl.Segmenter === "function" ? graphemes(clean) : points;
     for (const segment of segments) {
