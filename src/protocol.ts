@@ -186,10 +186,11 @@ function fitName(clean: string, max: number): string {
   let at = room;
   while (at > 0 && points[at] !== " " && points[at] !== "-") at--;
   let head = "";
-  if (at >= room / 2) head = points.slice(0, at).join("");
+  // Before a word, the spaces and dashes between it and the last word kept go too ("Souza - Team" ends "Souza…").
+  if (at >= room / 2) head = points.slice(0, at).join("").replace(/[\s\p{Pd}]+$/u, "");
   else {
     let used = 0;
-    const segments = typeof Intl.Segmenter === "function" ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(clean), (s) => s.segment) : points;
+    const segments: Iterable<string> = typeof Intl.Segmenter === "function" ? graphemes(clean) : points;
     for (const segment of segments) {
       used += [...segment].length;
       if (used > room) break;
@@ -197,9 +198,14 @@ function fitName(clean: string, max: number): string {
     }
     // One character carrying more marks than fit: cut by code points rather than drop the name.
     if (!head) head = points.slice(0, room).join("");
+    head = head.trimEnd();
   }
-  head = head.trimEnd();
   return visible(head) ? `${head}\u2026` : "";
+}
+
+/** A text's graphemes one at a time, so a cut that stops early never segments the rest of a very long name. */
+function* graphemes(text: string): Generator<string> {
+  for (const s of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) yield s.segment;
 }
 
 // ---------- writing ----------

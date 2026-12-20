@@ -74,6 +74,36 @@ describe("cleaning a name", () => {
     expect([...full]).toHaveLength(MAX_NAME);
     expect(cleanName(full)).toBe(full);
     expect(cleanName("Ana Maria")).toBe("Ana Maria");
+    // The spaces and dashes before the word cut go too, so no "-" or "–" is left in front of the "…".
+    expect(cleanName("Maria Fernanda Souza Oliveira Lima Costa - Engenharia")).toBe("Maria Fernanda Souza Oliveira Lima Costa…");
+    expect(cleanName("Maria Fernanda Souza Oliveira Lima Costa – Engenharia")).toBe("Maria Fernanda Souza Oliveira Lima Costa…");
+    expect(cleanName("Jean-Pierre Fernandes Oliveira de Souza--Albuquerque")).toBe("Jean-Pierre Fernandes Oliveira de Souza…");
+    expect(cleanName("Ana Souza Lima Costa Pereira Alves -- Desenvolvimento")).toBe("Ana Souza Lima Costa Pereira Alves…");
+  });
+
+  it("segments only the start of a very long name with no space to cut at", () => {
+    const Real = Intl.Segmenter;
+    let read = 0;
+    class Counting {
+      segment(text: string): Iterable<Intl.SegmentData> {
+        const all = new Real(undefined, { granularity: "grapheme" }).segment(text);
+        return {
+          *[Symbol.iterator]() {
+            for (const s of all) {
+              read++;
+              yield s;
+            }
+          },
+        };
+      }
+    }
+    try {
+      (Intl as { Segmenter?: unknown }).Segmenter = Counting;
+      expect(cleanName("王".repeat(100_000))).toBe(`${"王".repeat(47)}…`);
+    } finally {
+      (Intl as { Segmenter?: unknown }).Segmenter = Real;
+    }
+    expect(read).toBeLessThanOrEqual(MAX_NAME);
   });
 
   it("cuts a name with no space to keep between two characters as one sees them", () => {
@@ -108,6 +138,7 @@ describe("cleaning a name", () => {
       "a\u0301".repeat(60),
       `${"word ".repeat(20)}`,
       `${"x-".repeat(40)}`,
+      "Maria Fernanda Souza Oliveira Lima Costa - Engenharia",
     ];
     for (const name of names) {
       const once = cleanName(name);
