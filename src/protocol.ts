@@ -161,14 +161,54 @@ export function sameTerms(a: { tc?: TimeControl; r?: string }, b: { tc?: TimeCon
  * A display name made safe to show, the same on both sides (before it goes, and again on receipt): NFC, then no
  * character of Unicode's "Other" classes (Cc and Cf: controls, bidi overrides and isolates, zero-width characters; Cs,
  * a lone surrogate; Co and Cn, private use and unassigned) and no blank that is not a space (the Hangul fillers, the
- * Braille blank, the object replacement character), one space at most, trimmed, and cut to MAX_NAME code points,
- * never inside a surrogate pair. Empty when no letter, digit, punctuation or symbol is left: a name nobody could see.
+ * Braille blank, the object replacement character), one space at most, trimmed, and kept to MAX_NAME code points
+ * (fitName). Empty when no letter, digit, punctuation or symbol is left: a name nobody could see.
  * Shown with textContent only.
  */
 export function cleanName(name: string): string {
   const clean = name.normalize("NFC").replace(/[\p{C}\u115f\u1160\u3164\uffa0\u2800\ufffc]/gu, "").replace(/\s+/g, " ").trim();
-  const cut = [...clean].slice(0, MAX_NAME).join("").trim();
-  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(cut) ? cut : "";
+  return fitName(clean, MAX_NAME);
+}
+
+const visible = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text);
+
+/**
+ * A cleaned name in at most `max` code points: the name itself when it fits; else the words that fit in max - 1, cut
+ * before a space or a hyphen, and "…", so a long name reads as shortened rather than misspelt. When that would keep
+ * less than half once the spaces and dashes in front of the "…" are gone (one long word, Chinese or Japanese written
+ * without spaces, a run of dashes), it is cut between two characters as
+ * the person sees them (Intl.Segmenter's graphemes where the browser has it), never inside a surrogate pair, an
+ * accent or a flag. Running it again on its own result changes nothing, so the name is the same on both sides.
+ */
+function fitName(clean: string, max: number): string {
+  const points = [...clean];
+  if (points.length <= max) return visible(clean) ? clean : "";
+  const room = max - 1;
+  let at = room;
+  while (at > 0 && points[at] !== " " && points[at] !== "-") at--;
+  // Before a word, the spaces and dashes between it and the last word kept go too ("Souza - Team" ends "Souza…").
+  let head = at >= room / 2 ? points.slice(0, at).join("").replace(/[\s\p{Pd}]+$/u, "") : "";
+  // Half is checked after that trim, which can leave far less ("Ana -------- Word") or nothing to see (a run of
+  // dashes): then the cut goes between two characters instead.
+  if ([...head].length < room / 2 || !visible(head)) {
+    head = "";
+    let used = 0;
+    const segments: Iterable<string> = typeof Intl.Segmenter === "function" ? graphemes(clean) : points;
+    for (const segment of segments) {
+      used += [...segment].length;
+      if (used > room) break;
+      head += segment;
+    }
+    // One character carrying more marks than fit: cut by code points rather than drop the name.
+    if (!head) head = points.slice(0, room).join("");
+    head = head.trimEnd();
+  }
+  return visible(head) ? `${head}\u2026` : "";
+}
+
+/** A text's graphemes one at a time, so a cut that stops early never segments the rest of a very long name. */
+function* graphemes(text: string): Generator<string> {
+  for (const s of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) yield s.segment;
 }
 
 // ---------- writing ----------

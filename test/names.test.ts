@@ -50,16 +50,108 @@ describe("cleaning a name", () => {
     expect(cleanName("Jose\u0301")).toHaveLength(4);
   });
 
-  it("cuts to 48 code points without splitting an emoji's surrogate pair", () => {
+  it("cuts to 48 code points, the \"…\" included, without splitting an emoji's surrogate pair", () => {
     const cut = cleanName(`a${"😀".repeat(60)}`);
     expect([...cut]).toHaveLength(MAX_NAME);
-    expect(cut).toBe(`a${"😀".repeat(47)}`);
-    expect(cut).toHaveLength(1 + 47 * 2);
-    expect(cleanName(`${"a".repeat(47)}😀😀`)).toBe(`${"a".repeat(47)}😀`);
-    // No half pair at the end, however the cut falls.
-    for (let i = 40; i < 60; i++) expect(cleanName(`${"b".repeat(i % 3)}${"😀".repeat(i)}`)).not.toMatch(/[\ud800-\udbff]$/);
+    expect(cut).toBe(`a${"😀".repeat(46)}…`);
+    expect(cleanName(`${"a".repeat(47)}😀😀`)).toBe(`${"a".repeat(47)}…`);
+    // No half pair before the "…", however the cut falls.
+    for (let i = 40; i < 60; i++) expect(cleanName(`${"b".repeat(i % 3)}${"😀".repeat(i)}`)).not.toMatch(/[\ud800-\udbff]…$/);
     // A cut that leaves a space at the end trims it.
-    expect(cleanName(`${"a".repeat(47)} b`)).toBe("a".repeat(47));
+    expect(cleanName(`${"a".repeat(47)} b`)).toBe(`${"a".repeat(47)}…`);
+  });
+
+  it("cuts a long name before a word and ends it with \"…\", inside the 48", () => {
+    // 53 code points: the whole words that fit in 47, then "…", rather than "...of Ravenscrof".
+    expect(cleanName("Bartholomew Montgomery-Fitzgerald of Ravenscroft Hall")).toBe("Bartholomew Montgomery-Fitzgerald of…");
+    // A hyphen is a place to cut too, before it.
+    expect(cleanName(`${"x".repeat(30)} Montgomery-Fitzgerald`)).toBe(`${"x".repeat(30)} Montgomery…`);
+    // Right-to-left names with spaces are cut at a word the same way.
+    const arabic = Array.from({ length: 12 }, () => "محمد").join(" "); // 59 code points
+    expect(cleanName(arabic)).toBe(`${Array.from({ length: 9 }, () => "محمد").join(" ")}…`);
+    // A name of 48 or fewer stays whole, with no "…".
+    const full = `${"Ana Maria ".repeat(4)}Silva Souza Lima`.slice(0, MAX_NAME);
+    expect([...full]).toHaveLength(MAX_NAME);
+    expect(cleanName(full)).toBe(full);
+    expect(cleanName("Ana Maria")).toBe("Ana Maria");
+    // The spaces and dashes before the word cut go too, so no "-" or "–" is left in front of the "…".
+    expect(cleanName("Maria Fernanda Souza Oliveira Lima Costa - Engenharia")).toBe("Maria Fernanda Souza Oliveira Lima Costa…");
+    expect(cleanName("Maria Fernanda Souza Oliveira Lima Costa – Engenharia")).toBe("Maria Fernanda Souza Oliveira Lima Costa…");
+    expect(cleanName("Jean-Pierre Fernandes Oliveira de Souza--Albuquerque")).toBe("Jean-Pierre Fernandes Oliveira de Souza…");
+    expect(cleanName("Ana Souza Lima Costa Pereira Alves -- Desenvolvimento")).toBe("Ana Souza Lima Costa Pereira Alves…");
+    // Half is counted after those go: a run of dashes leaves nothing, a short word and dashes too little, so the
+    // name is cut between characters instead (never dropped, never just "Ana…").
+    expect(cleanName(`${"-".repeat(30)} ${"x".repeat(40)}`)).toBe(`${"-".repeat(30)} ${"x".repeat(16)}…`);
+    expect(cleanName(`Ana ${"-".repeat(24)} ${"z".repeat(30)}`)).toBe(`Ana ${"-".repeat(24)} ${"z".repeat(18)}…`);
+  });
+
+  it("segments only the start of a very long name with no space to cut at", () => {
+    const Real = Intl.Segmenter;
+    let read = 0;
+    class Counting {
+      segment(text: string): Iterable<Intl.SegmentData> {
+        const all = new Real(undefined, { granularity: "grapheme" }).segment(text);
+        return {
+          *[Symbol.iterator]() {
+            for (const s of all) {
+              read++;
+              yield s;
+            }
+          },
+        };
+      }
+    }
+    try {
+      (Intl as { Segmenter?: unknown }).Segmenter = Counting;
+      expect(cleanName("王".repeat(100_000))).toBe(`${"王".repeat(47)}…`);
+    } finally {
+      (Intl as { Segmenter?: unknown }).Segmenter = Real;
+    }
+    expect(read).toBeLessThanOrEqual(MAX_NAME);
+  });
+
+  it("cuts a name with no space to keep between two characters as one sees them", () => {
+    // Chinese or Japanese written without spaces, or one very long word: cut at the limit, "…" in it.
+    expect(cleanName("王".repeat(60))).toBe(`${"王".repeat(47)}…`);
+    // A first word shorter than half the room is not all that is kept.
+    expect(cleanName(`Al ${"b".repeat(60)}`)).toBe(`Al ${"b".repeat(44)}…`);
+    // A flag, a skin tone and a letter with an accent no precomposed form has stay whole.
+    expect(cleanName("🇧🇷".repeat(30))).toBe(`${"🇧🇷".repeat(23)}…`);
+    expect(cleanName("👍🏽".repeat(30))).toBe(`${"👍🏽".repeat(23)}…`);
+    expect(cleanName("q\u0307".repeat(30))).toBe(`${"q\u0307".repeat(23)}…`);
+  });
+
+  it("without Intl.Segmenter still cuts between code points, never inside a surrogate pair", () => {
+    const segmenter = Intl.Segmenter;
+    try {
+      (Intl as { Segmenter?: unknown }).Segmenter = undefined;
+      expect(cleanName(`a${"😀".repeat(60)}`)).toBe(`a${"😀".repeat(46)}…`);
+      expect(cleanName("王".repeat(60))).toBe(`${"王".repeat(47)}…`);
+    } finally {
+      (Intl as { Segmenter?: unknown }).Segmenter = segmenter;
+    }
+  });
+
+  it("gives back a cut name unchanged, so both sides show the same, and never more than 48", () => {
+    const names = [
+      "Bartholomew Montgomery-Fitzgerald of Ravenscroft Hall",
+      "王".repeat(60),
+      "🇧🇷".repeat(30),
+      `a${"😀".repeat(60)}`,
+      `${"a".repeat(47)} b`,
+      "a\u0301".repeat(60),
+      `${"word ".repeat(20)}`,
+      `${"x-".repeat(40)}`,
+      "Maria Fernanda Souza Oliveira Lima Costa - Engenharia",
+      `${"-".repeat(30)} ${"x".repeat(40)}`,
+      `Ana ${"-".repeat(24)} ${"z".repeat(30)}`,
+    ];
+    for (const name of names) {
+      const once = cleanName(name);
+      expect(cleanName(once), name).toBe(once);
+      expect([...once].length, name).toBeLessThanOrEqual(MAX_NAME);
+      expect(once.endsWith("…"), name).toBe(true);
+    }
   });
 
   it("is empty when nothing is left, and the strips fall back to 'Your contact'", async () => {
@@ -437,7 +529,17 @@ describe("older contacts", () => {
     await settle(ana);
     expect(ana.notices).toEqual([]);
     expect(ana.game.view().mode).toBe("v2");
-    expect(ana.game.view().peerName).toBe("B".repeat(MAX_NAME));
+    expect(ana.game.view().peerName).toBe(`${"B".repeat(MAX_NAME - 1)}…`);
+  });
+
+  it("sends a long own name cut before a word and ended with \"…\", within the 48", async () => {
+    const [a, b] = chatPair("2.3.0");
+    const ana = await openAs(a, "Bartholomew Montgomery-Fitzgerald of Ravenscroft Hall");
+    const bob = await openAs(b, "Bob");
+    await settle(ana, bob);
+    expect(hellos(a).length).toBeGreaterThan(0);
+    for (const hello of hellos(a)) expect(hello.n).toBe("Bartholomew Montgomery-Fitzgerald of…");
+    expect(bob.game.view().peerName).toBe("Bartholomew Montgomery-Fitzgerald of…");
   });
 
   it("sends nothing of the kind to Chess 1.0.2: version 1 has no hello", async () => {
