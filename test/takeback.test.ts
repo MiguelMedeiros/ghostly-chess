@@ -6,7 +6,7 @@ import type { ControllerOptions, SavedGame } from "../src/game.ts";
 import { clocksAfter } from "../src/clock.ts";
 import { encodeMessage, type Message } from "../src/protocol.ts";
 import { open, play, settle, startChat, type Side } from "./sides.ts";
-import { Link, play as playTimed, record, timedGame, WALL0 } from "./link.ts";
+import { Link, play as playTimed, record, timedGame, WALL0, type Side as LinkSide } from "./link.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -520,16 +520,71 @@ describe("a takeback ask withdrawn (the withdraw feature)", () => {
     expect([...white.notices, ...black.notices]).toEqual([]);
   });
 
-  it("lets the asker resign after withdrawing", async () => {
+  it("lets the asker resign once the contact acknowledges the withdraw", async () => {
     const sides = await startChat();
     const { white, black } = sides;
     await play(sides, "e2e4", "e7e5", "g1f3", "b8c6");
     await white.game.takeback();
     await settle(white, black);
     await white.game.withdrawTakeback();
+    await settle(white, black);
+    expect(sent(black, "takeback").at(-1)).toMatchObject({ n: 2, o: "decline" });
     await white.game.resign();
     await settle(white, black);
     for (const side of [white, black]) expect(side.game.view().end).toEqual({ result: "0-1", why: "resign" });
+    expect([...white.notices, ...black.notices]).toEqual([]);
+  });
+
+  // Until the contact acknowledges the withdraw (or moves), only a move may go out: a resignation, abort or draw
+  // accept could cross the contact's accept, and the two sides would hold different games.
+  it.each([
+    ["resigns", (side: LinkSide) => side.game.resign()],
+    ["accepts the contact's draw offer", (side: LinkSide) => side.game.answerDraw(true)],
+  ])("keeps the asker one game with the contact when it %s as its withdraw crosses an accept", async (_, act) => {
+    const { link, white, black } = await untimedGame();
+    await black.game.offerDraw();
+    await link.advance(100);
+    await white.game.takeback();
+    await link.advance(100);
+    await Promise.all([black.game.answerTakeback(true), white.game.withdrawTakeback()]);
+    await act(white);
+    await link.advance(120_000);
+    for (const side of [white, black]) {
+      expect(record(side).m).toEqual(["e2e4", "e7e5"]);
+      expect((record(side) as SavedGame).tb).toBe(1);
+      expect(side.game.view().phase).toBe("playing");
+      expect(side.notices).toEqual(["taken-back"]);
+    }
+    await white.game.resign();
+    await link.advance(100);
+    for (const side of [white, black]) expect(side.game.view().end).toEqual({ result: "0-1", why: "resign" });
+  });
+
+  it("keeps the asker one game with the contact when it aborts as its withdraw crosses an accept", async () => {
+    const link = new Link();
+    const ana = await link.open(link.a);
+    const bob = await link.open(link.b);
+    await link.advance(100);
+    await ana.game.invite();
+    await link.advance(100);
+    await bob.game.acceptInvitation();
+    await link.advance(100);
+    const white = ana.game.view().me === "w" ? ana : bob;
+    const black = white === ana ? bob : ana;
+    await playTimed(link, white, "e2e4");
+    await white.game.takeback();
+    await link.advance(100);
+    await Promise.all([black.game.answerTakeback(true), white.game.withdrawTakeback()]);
+    await white.game.abort();
+    await link.advance(120_000);
+    for (const side of [white, black]) {
+      expect(record(side).m).toEqual([]);
+      expect(side.game.view().phase).toBe("playing");
+      expect(side.notices).toEqual(["taken-back"]);
+    }
+    await white.game.abort();
+    await link.advance(100);
+    for (const side of [white, black]) expect(side.game.view().end).toMatchObject({ why: "aborted" });
   });
 
   it("does not lose the asker the game on time while the contact leaves the ask unanswered", async () => {
@@ -553,13 +608,15 @@ describe("a takeback ask withdrawn (the withdraw feature)", () => {
     expect([...white.notices, ...black.notices]).toEqual([]);
   });
 
-  it("lets an accept that crossed the withdraw win, with the move made since taken back too, alike on both sides", async () => {
+  it("lets an accept that crossed the withdraw win, alike on both sides, with no move made in between", async () => {
     const { link, white, black } = await untimedGame();
     await white.game.takeback();
     await link.advance(100);
-    // Black accepts as White withdraws and moves: each frame is on its way before the other's arrives.
+    // Black accepts as White withdraws: each frame is on its way before the other's arrives. Until Black answers the
+    // withdraw, White holds still.
     await Promise.all([black.game.answerTakeback(true), white.game.withdrawTakeback()]);
-    expect(await white.game.move("f1", "c4")).toBe(true);
+    expect(white.game.view().canMove).toBe(false);
+    expect(await white.game.move("f1", "c4")).toBe(false);
     await link.advance(2_000);
     for (const side of [white, black]) {
       expect(record(side).m).toEqual(["e2e4", "e7e5"]);
@@ -572,23 +629,19 @@ describe("a takeback ask withdrawn (the withdraw feature)", () => {
     expect(record(black).m).toEqual(["e2e4", "e7e5", "d2d4"]);
   });
 
-  it("gives the accept again to an asker whose sync holds its move made after withdrawing, not out of step", async () => {
+  it("lapses a withdrawn ask the contact has not answered as its Chess closes, so the asker plays on", async () => {
     const sides = await startChat();
     const { white, black } = sides;
     await play(sides, "e2e4", "e7e5", "g1f3", "b8c6");
     await white.game.takeback();
     await settle(white, black);
-    await black.game.answerTakeback(true);
-    await settle(black);
-    // White's sync from before the accept reached it, with the two plies taken back and its move after the withdraw.
-    const b = saved(black);
-    const count = black.broker.sent.length;
-    await from(black, { k: "sync", g: b.g, s: [b.s[1], b.s[0]], m: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"] });
-    expect(black.notices).toEqual(["taken-back"]);
-    expect(black.broker.sent.slice(count)).toContainEqual(expect.objectContaining({ k: "takeback", n: 2, o: "accept" }));
-    // One more ply than that is no crossing: out of step.
-    await from(black, { k: "sync", g: b.g, s: [b.s[1], b.s[0]], m: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"] });
-    expect(black.notices).toEqual(["taken-back", "out-of-step"]);
+    black.game.stop();
+    await white.game.withdrawTakeback();
+    expect(white.game.view().canMove).toBe(false);
+    black.broker.shutdown();
+    await settle(white);
+    expect(white.game.view().canMove).toBe(true);
+    expect(await white.game.move("f1", "c4")).toBe(true);
   });
 
   it("stays out of reach with a contact whose Chess names no withdraw: the ask waits as before", async () => {

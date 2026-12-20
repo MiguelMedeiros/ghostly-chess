@@ -224,15 +224,15 @@ so two sides that disagree never send syncs back and forth for ever.
    answer in an epoch, so a replayed `sync` cannot hold it. Likewise a `sync` lacking this side's last ply moves `ts`
    once per ply. One with a higher `tb` is applied only by a side that holds the matching ask `q` (its
    history cut at `q` is the sync's), or withdrew it (rule 5); anything else is out of step.
-5. Withdraw (the `withdraw` feature): the asker sends `takeback {g, n, o: "withdraw"}` with its ask's `n`, drops `q`
-   and plays on at once (it may move, resign, abort, answer a draw offer or flag itself again). The other side drops
-   the ask when it still shows it at that `n`, and ignores the withdraw otherwise. A withdraw that crosses an accept
-   is dropped: the accept wins, so both sides keep one history. The asker takes an `accept` of its withdrawn ask, or a
-   `sync` with `tb` one higher whose history is its own cut at that `n`, until the contact's next move (which no
-   accept precedes); a move of its own made since the withdraw goes with the plies taken back. Its move reaches the
-   accepter as a ply that does not follow, answered with the accepter's `sync` (rule 4) and not reported as a wrong
-   move. After a two-ply ask (the only kind made on the asker's own turn), the accepter takes the asker's `sync` with
-   `tb` one lower holding three plies more than its own (the two taken back and that move) as rule 4's two.
+5. Withdraw (the `withdraw` feature): the asker sends `takeback {g, n, o: "withdraw"}` with its ask's `n` and drops
+   `q`. The other side, when it still shows the ask at that `n`, drops it and answers `takeback {g, n, o: "decline"}`;
+   otherwise it ignores the withdraw, as its accept or decline of the ask is already on its way. Until the window
+   closes, the asker still does none of what rule 2 lists (no move, resignation, abort, draw answer or self-flag) and
+   asks no new takeback, so nothing of its own can cross an accept. The window closes with the first of: that `decline` (the
+   withdraw holds), an `accept` of the withdrawn ask, or a `sync` with `tb` one higher whose history is the asker's
+   cut at that `n` (the withdraw crossed the accept and is dropped: the accept wins, so both sides keep one history),
+   the contact's move, or the contact's Chess closing (the ask lapses, as in rule 1). The window is one round trip
+   when both are open, so a contact that leaves the ask unanswered no longer holds the asker still.
 
 ### Rematches (the `rematch` feature)
 
