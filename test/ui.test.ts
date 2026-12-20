@@ -153,6 +153,29 @@ describe("takeback on the page", () => {
     }
   });
 
+  it("shows the asker its waiting ask on a card with Cancel, which takes the ask back on both pages", async () => {
+    const sides = await startChat();
+    const w = mount(sides.white);
+    const b = mount(sides.black);
+    await play(sides, "e2e4", "e7e5", "g1f3", "b8c6");
+    w.querySelector<HTMLButtonElement>(".actions .takeback-btn")!.click();
+    await settle(sides.white, sides.black);
+    const card = w.querySelector<HTMLElement>(".offer-card")!;
+    expect(card.hidden).toBe(false);
+    expect(card.getAttribute("aria-label")).toBe("Takeback asked");
+    const buttons = [...card.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.map((x) => x.textContent)).toEqual(["Cancel"]);
+    buttons[0].focus();
+    buttons[0].click();
+    await settle(sides.white, sides.black);
+    expect(card.hidden).toBe(true);
+    expect(b.querySelector<HTMLElement>(".offer-card")!.hidden).toBe(true);
+    expect(w.querySelector(".status")!.textContent).not.toBe("Takeback asked");
+    expect(w.querySelector<HTMLButtonElement>(".actions .resign-btn")!.disabled).toBe(false);
+    // Focus goes on to the controls, not lost with the card.
+    expect(w.querySelector(".actions")!.contains(document.activeElement)).toBe(true);
+  });
+
   it("is off with the update hint for a contact on Chess 1.0.2", async () => {
     const sides = await startChat("1.0.2");
     await play(sides, "e2e4");

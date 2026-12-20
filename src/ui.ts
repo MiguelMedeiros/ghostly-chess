@@ -538,14 +538,16 @@ export function mountChess(root: HTMLElement, game: ChessController, t: Strings,
   function renderActions(view: View): void {
     const out: HTMLElement[] = [];
     const playing = view.phase === "playing";
-    // The contact's takeback ask, else its draw offer: a card of its own, answered with Accept or Decline.
-    const kind = playing && view.takeback === "peer" ? "takeback" : playing && view.drawOffer === "peer" ? "draw" : "";
+    // The contact's takeback ask, else its draw offer: a card of its own, answered with Accept or Decline. Our own ask
+    // waiting, when the contact's Chess lets it be taken back: a card with Cancel, ahead of a draw offer we can't answer.
+    const kind = !playing ? "" : view.takeback === "peer" ? "takeback" : view.canWithdraw ? "asked" : view.drawOffer === "peer" ? "draw" : "";
     const cardHadFocus = offerCard.contains(document.activeElement);
     if ((offerCard.dataset.kind ?? "") !== kind) {
       offerCard.dataset.kind = kind;
       const answer = (yes: boolean) => void (kind === "takeback" ? game.answerTakeback(yes) : game.answerDraw(yes));
-      const words = kind === "takeback" ? t.peerAsksTakeback : t.peerOffersDraw;
-      offerCard.replaceChildren(...(kind ? [el("span", "offer", words), button(t.accept, () => answer(true), "primary"), button(t.decline, () => answer(false))] : []));
+      const words = kind === "takeback" ? t.peerAsksTakeback : kind === "asked" ? t.takebackAsked : t.peerOffersDraw;
+      const buttons = kind === "asked" ? [button(t.cancel, () => void game.withdrawTakeback(), "withdraw-btn")] : [button(t.accept, () => answer(true), "primary"), button(t.decline, () => answer(false))];
+      offerCard.replaceChildren(...(kind ? [el("span", "offer", words), ...buttons] : []));
       // The group is named by what it answers, so Accept and Decline are never heard alone.
       if (kind) offerCard.setAttribute("aria-label", words);
       else offerCard.removeAttribute("aria-label");

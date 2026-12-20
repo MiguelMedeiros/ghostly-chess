@@ -57,14 +57,14 @@ Version 2 keeps every kind above, and adds fields and kinds:
 | `sync` | `g`, `s`, `m`, `x?`, `tc?`, `r?`, `c?`, `tb?`, `d?` | Adds the terms (to re-derive the id), `c` = [white ms, black ms] after the last ply, `tb` = the takeback epoch, `d` = [colour, n], the standing draw offer and the ply it stands for |
 | `resign` | `g` | Unchanged |
 | `draw` | `g`, `o`, `n` | `n` = the ply count the offer stands for (required) |
-| `takeback` (new) | `g`, `n`, `o`, `h?` | `o` = `"ask"`, `"accept"` or `"decline"`; `n` = the ply count after undoing the asker's last move; an ask's `h` (required) = the plies the asker held when it asked |
+| `takeback` (new) | `g`, `n`, `o`, `h?` | `o` = `"ask"`, `"accept"`, `"decline"` or `"withdraw"` (the asker takes its ask back; with `withdraw` named by both); `n` = the ply count after undoing the asker's last move; an ask's `h` (required) = the plies the asker held when it asked |
 
 Ends add `{"why": "time", "by": colour}`, `{"why": "aborted"}` (only before ply 2) and `{"why": "disputed"}` (no
 result).
 
 Every 2.x reads every 2.x frame. What a side does with them is gated by the features both hellos name: `clock`,
-`takeback`, `rematch`, `abort` and `names`. A build names only what it implements (2.0.0 names none, 2.1.0 `clock`,
-2.2.0 also `takeback`, `rematch` and `abort`, 2.3.0 also `names`), so a later Chess never sends it a clock or a takeback it cannot run. The gate holds on receipt too: an invitation with `tc`
+`takeback`, `rematch`, `abort`, `names` and `withdraw`. A build names only what it implements (2.0.0 names none, 2.1.0
+`clock`, 2.2.0 also `takeback`, `rematch` and `abort`, 2.3.0 also `names`, 2.4.0 also `withdraw`), so a later Chess never sends it a clock or a takeback it cannot run. The gate holds on receipt too: an invitation with `tc`
 without `clock` named by both, or with `r` without `rematch`, is shown but cannot be accepted (Accept is off, with
 the reason), and a sync's `time` end needs `clock`, its `aborted` end `abort`.
 
@@ -214,7 +214,8 @@ so two sides that disagree never send syncs back and forth for ever.
    session gap) is declined again, at most once a second. While its ask waits, the asker does not move, resign,
    abort, answer a draw offer or flag itself (its clock runs, and the contact claims as usual, C7): each of those could
    cross the accept. When both ask at once, the ask with the smaller `n` stands and the other lapses, on both sides
-   alike.
+   alike. With `withdraw` named by both, the asker may take its ask back instead (rule 5), so a contact that leaves it
+   unanswered cannot hold the asker still while its clock runs.
 3. `decline` changes nothing. `accept`: both sides cut the moves to `n` plies and keep `k` for them, so both clocks
    are as they were after ply n-1. The epoch `tb` goes up by one. The asker is to move: its turn starts at the accept
    (`tw`), and so does the other side's bound on it (`ts`, C4). A clamp on a ply taken back goes with it (`ko`, C5).
@@ -222,7 +223,16 @@ so two sides that disagree never send syncs back and forth for ever.
    accept again, with a `sync`, at most once a second; the bound on the asker (`ts`, C4) moves only on the first such
    answer in an epoch, so a replayed `sync` cannot hold it. Likewise a `sync` lacking this side's last ply moves `ts`
    once per ply. One with a higher `tb` is applied only by a side that holds the matching ask `q` (its
-   history cut at `q` is the sync's); anything else is out of step.
+   history cut at `q` is the sync's), or withdrew it (rule 5); anything else is out of step.
+5. Withdraw (the `withdraw` feature): the asker sends `takeback {g, n, o: "withdraw"}` with its ask's `n` and drops
+   `q`. The other side, when it still shows the ask at that `n`, drops it and answers `takeback {g, n, o: "decline"}`;
+   otherwise it ignores the withdraw, as its accept or decline of the ask is already on its way. Until the window
+   closes, the asker still does none of what rule 2 lists (no move, resignation, abort, draw answer or self-flag) and
+   asks no new takeback, so nothing of its own can cross an accept. The window closes with the first of: that `decline` (the
+   withdraw holds), an `accept` of the withdrawn ask, or a `sync` with `tb` one higher whose history is the asker's
+   cut at that `n` (the withdraw crossed the accept and is dropped: the accept wins, so both sides keep one history),
+   the contact's move, or the contact's Chess closing (the ask lapses, as in rule 1). The window is one round trip
+   when both are open, so a contact that leaves the ask unanswered no longer holds the asker still.
 
 ### Rematches (the `rematch` feature)
 
