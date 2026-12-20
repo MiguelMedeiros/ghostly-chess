@@ -11,7 +11,8 @@ async function click(side: Side, from: string, to: string): Promise<void> {
 }
 
 const LONG = "<b>Bob</b> of the Rio de Janeiro Sunday Morning Chess Club";
-const SHOWN = [...LONG].slice(0, 48).join("").trim();
+// Over 48 code points: cut before the last word that fits in 47, then "…" (cleanName, fitName).
+const SHOWN = "<b>Bob</b> of the Rio de Janeiro Sunday Morning\u2026";
 
 for (const size of [
   { width: 1024, height: 720 },
